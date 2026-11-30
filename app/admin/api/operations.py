@@ -365,8 +365,14 @@ class OperationRoute(APIRoute):
 
 
 def _query_names(dependant: Dependant) -> set[str]:
-    """Os parâmetros de query de uma rota, os das dependências dela também."""
-    names = {param.alias for param in dependant.query_params}
+    """Inclui os campos dos modelos de query que o FastAPI expande no contrato."""
+    names = set()
+    for param in dependant.query_params:
+        model = param.field_info.annotation
+        if isinstance(model, type) and issubclass(model, BaseModel):
+            names.update(field.alias or name for name, field in model.model_fields.items())
+        else:
+            names.add(param.alias)
     for sub in dependant.dependencies:
         names |= _query_names(sub)
     return names

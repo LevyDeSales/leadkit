@@ -4,9 +4,13 @@
 
 ## Encontrar respostas recebidas
 
-**Onde entrar:** “Respostas” (`/admin/responses`) → “Somente respostas” para formulários sem PDF ou “Com PDF” para formulários com geração. Essas opções abrem as listas existentes, chamadas “Capturas confirmadas” e “Pedidos de plano”.
+**Onde entrar:** “Respostas” (`/admin/responses`). A central reúne envios com e sem PDF, uma linha por envio, com nome/e-mail históricos, referência, versão, recebimento com fuso, finalidade e situação. Reprocessamentos permanecem no mesmo envio; duas respostas da mesma participante continuam distintas.
 
-Na lista de “Formulários”, a coluna “Respostas” abre “Respostas” para aquele formulário. Escolha a lista desejada; o filtro do formulário é preservado. Um mesmo formulário pode ter histórico nas duas listas se mudou de finalidade entre versões.
+Na lista de “Formulários”, a coluna “Respostas” abre a central para aquele formulário. Combine formulário, número da versão, período, finalidade e situação; busque por nome, e-mail ou referência histórica. O período usa data e hora ISO 8601 com fuso, como `2026-11-01T00:00:00-03:00`: inclui o início e exclui o fim. Escolha mais recentes, mais antigas, nome A–Z ou Z–A e clique em “Filtrar respostas”. O contador considera todos os resultados; “Próxima página” conserva a consulta. Novos envios recebidos durante a paginação aparecem numa nova consulta.
+
+Abra o nome na linha para ler identidade e respostas originais com os textos da versão respondida. “Voltar à lista de respostas” conserva filtros e ordem. Se não houver resultados, ajuste ou limpe os filtros. Dados ausentes do histórico são indicados, sem substituição pelo cadastro atual. Os links “Com PDF” e “Somente respostas”, em “Históricos operacionais”, preservam acesso às telas anteriores para acompanhar tentativas, PDFs e entregas. Um mesmo formulário pode ter histórico das duas finalidades.
+
+A [referência de consulta por API/MCP](../api/respostas.md) descreve os mesmos filtros, permissões e limites da paginação.
 
 Em “Somente respostas”, na lista de capturas (`/admin/captures`), preencha “Formulário” com o endereço identificador do formulário e, se necessário, “Número da versão”; clique em “Filtrar capturas”. Abra a linha desejada. O detalhe separa “Identificação da participante”, “Respostas do formulário”, “Consentimentos registrados” e “Pontuação registrada”. As perguntas e alternativas usam os textos da versão respondida, mesmo que você tenha alterado ou removido uma pergunta depois. A ordem das alternativas selecionadas é preservada; “Não respondida” indica ausência de resposta, enquanto zero, falso e nenhuma alternativa selecionada continuam distintos.
 
