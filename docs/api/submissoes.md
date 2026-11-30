@@ -1,5 +1,8 @@
 # Contexto exato de uma submissão
 
+Para listar envios com filtros, ordenar ou ler respostas históricas, use a
+[consulta unificada de respostas](respostas.md). O contexto comercial abaixo conserva seu contrato.
+
 `GET /admin/api/v1/submissions/{submission_id}/commercial-context?form=<slug>` consulta uma
 submissão salva, com ou sem PDF. No MCP, use `get_submission_commercial_context` com os mesmos
 parâmetros. A operação não exige recibo de captura e não busca por nome, e-mail ou telefone.

@@ -2,15 +2,40 @@
 {% set section = "responses" %}
 {% block title %}Respostas{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Respostas</h1>
-<p>Encontre as respostas recebidas e acompanhe o que aconteceu após cada envio.</p></div></div>
-{% if form %}<p>Formulário: <strong>{{ form_title or form }}</strong>{% if form_title %} <span class="mono">({{ form }})</span>{% endif %}. Os dois caminhos mantêm este filtro e incluem todas as versões.</p>{% endif %}
-<div class="stackcol">
-<section class="box"><h2><a href="{{ pdf_url }}">Com PDF</a></h2>
-<p>Respostas de formulários que geram plano e PDF. Acompanhe a situação da geração, a disponibilidade do PDF e as entregas. Um pedido recebido ainda pode estar aguardando ou ter falhado.</p></section>
-<section class="box"><h2><a href="{{ captures_url }}">Somente respostas</a></h2>
-<p>Respostas de formulários que apenas coletam informações, sem gerar plano ou PDF. Consulte as respostas salvas e acompanhe suas entregas.</p></section>
-<p class="muted">Se o formulário mudou de finalidade, consulte os dois históricos.</p>
-</div>
-{% if form %}<p><a href="/admin/responses">Ver respostas de todos os formulários</a></p>{% endif %}
+{% set states = {"captured": "Respostas salvas", "queued": "Aguardando geração", "running": "Em geração", "completed": "Geração concluída", "failed": "Falha na geração", "unknown": "Situação indisponível"} %}
+<h1>Respostas</h1>
+{% if detail %}
+<a href="/admin/responses{% if list_query %}?{{ list_query }}{% endif %}">Voltar à lista de respostas</a>
+<section class="box"><h2>{{ detail.form_slug }} · versão {{ detail.form_version_number }}</h2>
+<p>Envio <code>{{ detail.submission_id }}</code> · <time datetime="{{ detail.created_at.isoformat() }}">{{ detail.created_at }}</time></p>
+<p>{{ states[detail.status] }}{% if detail.attempt %} · tentativa {{ detail.attempt }}{% endif %}. A situação de processamento é separada das respostas recebidas.</p>
+{% if detail.job_public_id %}<a href="/admin/jobs/{{ detail.job_public_id }}">Acompanhar pedido e tentativas</a>{% elif detail.status == "captured" %}<a href="/admin/captures/{{ detail.submission_id }}">Acompanhar captura e entregas</a>{% endif %}
+<h3>Identificação da participante</h3>
+{% if detail.lead_data.identity %}<dl class="kv">{% for key, value in detail.lead_data.identity.items() %}<dt>{{ {"name": "Nome", "email": "E-mail", "phone": "Telefone"}.get(key, key) }}</dt><dd>{{ value if value is not none else "Não informado" }}</dd>{% endfor %}</dl>{% else %}<p>Identidade histórica indisponível.</p>{% endif %}
+<h3>Respostas originais</h3>
+{% if not detail.historical_version_available %}<p>Versão histórica indisponível. Os valores originais foram preservados; não presumimos rótulos atuais.</p>{% endif %}
+<dl class="kv kv--answers">{% for row in detail.lead_data.answer_rows %}<dt>{{ row.label }}</dt><dd><span class="plan-tree__text">{{ row.value_text }}</span>{% if not row.historical_label_available %}<p>Rótulo histórico indisponível · {{ row.name }}</p>{% endif %}</dd>{% else %}<dt>Respostas</dt><dd>Nenhuma resposta registrada.</dd>{% endfor %}</dl></section>
+{% else %}
+<p>Encontre as respostas recebidas e acompanhe o que aconteceu após cada envio.</p>
+{% if error %}<div class="box" role="alert" id="response-filter-error"><h2>Não foi possível aplicar os filtros</h2><p>{{ error }}</p><a href="#response-{{ error_field }}">Revisar filtro</a> · <a href="/admin/responses">Recomeçar a consulta</a></div>{% endif %}
+{% if form %}<p>Formulário: <strong>{{ form_title or form }}</strong> · {{ form }}</p>{% endif %}
+<p id="response-time-help">Período: use data e hora ISO 8601 com fuso, por exemplo 2026-11-01T00:00:00-03:00.</p>
+<form method="get" action="/admin/responses" class="filters" role="search" aria-label="Buscar e filtrar respostas">
+<div class="field"><label for="response-form">Formulário</label><input class="input" id="response-form" name="form" value="{{ query.form or "" }}"></div>
+<div class="field field--tiny"><label for="response-form_version">Número da versão</label><input class="input" id="response-form_version" name="form_version" type="number" min="1" value="{{ query.form_version if query.form_version is not none else "" }}"{% if error and error_field == "form_version" %} aria-invalid="true" aria-describedby="response-filter-error"{% endif %}></div>
+<div class="field field--wide"><label for="response-q">Nome, e-mail ou referência do envio</label><input class="input" id="response-q" name="q" maxlength="200" value="{{ query.q or "" }}"></div>
+{% for key, label in [("received_from", "Recebido a partir de (inclusive)"), ("received_until", "Recebido antes de (exclusive)")] %}
+<div class="field field--wide"><label for="response-{{ key }}">{{ label }}</label><input class="input" id="response-{{ key }}" name="{{ key }}" value="{{ query[key] or "" }}" placeholder="2026-11-01T00:00:00-03:00" aria-describedby="response-time-help{% if error and error_field == key %} response-filter-error{% endif %}"{% if error and error_field == key %} aria-invalid="true"{% endif %}></div>
+{% endfor %}
+<div class="field"><label for="response-generation">Finalidade histórica</label><select class="select" id="response-generation" name="generation"><option value="">Todas</option>{% for value, label in [("pdf", "Com PDF"), ("none", "Somente respostas"), ("unknown", "Histórico indisponível")] %}<option value="{{ value }}" {% if query.generation == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+<div class="field"><label for="response-status">Situação</label><select class="select" id="response-status" name="status"><option value="">Todas</option>{% for value, label in states.items() %}<option value="{{ value }}" {% if query.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+<div class="field"><label for="response-order">Ordenar por</label><select class="select" id="response-order" name="order">{% for value, label in [("newest", "Mais recentes"), ("oldest", "Mais antigas"), ("name_asc", "Nome A–Z"), ("name_desc", "Nome Z–A")] %}<option value="{{ value }}" {% if query.order == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+<button class="btn" type="submit">Filtrar respostas</button><a href="/admin/responses">Limpar filtros</a></form>
+{% if not error %}<p role="status">{{ total }} envio{% if total != 1 %}s{% endif %} encontrado{% if total != 1 %}s{% endif %}.</p>{% endif %}
+{% if items %}<div class="tablewrap" role="region" aria-label="Tabela de respostas" tabindex="0"><table class="table table--cards"><caption class="sr-only">Envios recebidos · uma linha por submissão</caption><thead><tr><th scope="col">Participante / envio</th><th scope="col">Formulário e versão</th><th scope="col">Recebimento (com fuso)</th><th scope="col">Finalidade e situação</th></tr></thead><tbody>
+{% for item in items %}<tr><td class="who" data-label="Participante / envio"><a href="/admin/responses/{{ item.submission_id }}{% if list_query %}?{{ list_query }}{% endif %}">{{ item.lead_data.identity.name if item.lead_data.identity and item.lead_data.identity.name else "Identidade histórica indisponível" }}</a>{% if item.lead_data.identity %}<span>{{ item.lead_data.identity.email }}</span>{% endif %}<span class="mono">{{ item.submission_id }}</span></td><td data-label="Formulário e versão">{{ item.form_slug }} · versão {{ item.form_version_number }}</td><td data-label="Recebimento (com fuso)"><time datetime="{{ item.created_at.isoformat() }}">{{ item.created_at }}</time></td><td data-label="Finalidade e situação">{{ {"pdf": "Com PDF", "none": "Somente respostas", "unknown": "Histórico indisponível"}[item.generation] }} · {{ states[item.status] }}</td></tr>{% endfor %}
+</tbody></table></div>{% elif not error %}<p>Nenhuma resposta encontrada. Ajuste ou limpe os filtros para consultar outros envios.</p>{% endif %}
+{% if next_url %}<a class="btn btn--secondary" href="{{ next_url }}">Próxima página</a>{% endif %}
+<section class="box"><h2>Históricos operacionais</h2><a href="{{ pdf_url }}">Com PDF</a> · <a href="{{ captures_url }}">Somente respostas</a><p>Se o formulário mudou de finalidade, a central reúne os dois históricos. Os caminhos anteriores continuam disponíveis para acompanhar pedidos e entregas.</p></section>
+{% endif %}
 {% endblock %}

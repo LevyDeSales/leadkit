@@ -349,20 +349,79 @@ def logout(request: Request) -> Response:
 
 @protected.get("/responses")
 def responses_page(request: Request, form: str = "") -> Response:
-    """Orienta os dois históricos sem consultar respostas nem inferir a finalidade atual."""
-    form = job_queries.JobFilters(form=form).form
+    """Central unificada; sessão administrativa autoriza a leitura interna."""
+    from pydantic import ValidationError
+
+    from app.admin.api.errors import ApiError
+    from app.admin.api.submissions import SubmissionQuery
+    from app.admin.queries import responses
+
+    params = {k: v for k, v in request.query_params.items() if v != ""}
+    error = None
+    error_field = "form"
     title = None
-    if form:
+    result = {"items": [], "next_cursor": None, "total": 0}
+    try:
+        query = SubmissionQuery.model_validate(params)
+        selection = responses.ResponseSelection(**query.model_dump())
         with get_deps().sessions() as session:
-            title = form_queries.form_title(session, form)
+            result = responses.listing(
+                session, selection, with_lead=True, limit=query.limit, cursor=query.cursor
+            )
+            title = form_queries.form_title(session, query.form) if query.form else None
+    except (ValidationError, ApiError) as exc:
+        error = (
+            "Confira os filtros: use versão positiva, período com fuso e página da mesma consulta."
+        )
+        if isinstance(exc, ValidationError):
+            location = exc.errors()[0]["loc"]
+            error_field = str(location[0]) if location else "received_from"
+        else:
+            error = exc.detail
+        if error_field not in responses.ResponseSelection.model_fields:
+            error_field = "form"
+    next_url = None
+    if result["next_cursor"]:
+        next_url = "/admin/responses?" + urlencode({**params, "cursor": result["next_cursor"]})
+    list_query = urlencode(params)
     return _page(
         request,
         "admin/responses.html",
         {
+            **result,
+            "query": {
+                **SubmissionQuery().model_dump(),
+                **{k: v for k, v in params.items() if k in SubmissionQuery.model_fields},
+            },
+            "error": error,
+            "error_field": error_field,
+            "next_url": next_url,
+            "list_query": list_query,
+            "detail": None,
             "form": form,
             "form_title": title,
             "pdf_url": job_queries.JobFilters(form=form).url(),
             "captures_url": "/admin/captures" + ("?" + urlencode({"form": form}) if form else ""),
+        },
+        status_code=422 if error else 200,
+    )
+
+
+@protected.get("/responses/{submission_id}")
+def response_detail_page(submission_id: uuid.UUID, request: Request) -> Response:
+    """Lê o envio exato e conserva a seleção no retorno à central."""
+    from app.admin.queries import responses
+
+    with get_deps().sessions() as session:
+        detail = responses.detail(session, submission_id, with_lead=True)
+    if detail is None:
+        return _error(request, 404, "Submissão não encontrada.")
+    return _page(
+        request,
+        "admin/responses.html",
+        {
+            "detail": detail,
+            "list_query": urlencode(dict(request.query_params)),
         },
     )
 

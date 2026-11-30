@@ -11,7 +11,7 @@ from app.admin.api.jobs import INCLUDE_LEAD_DATA, LEAD_DATA_403
 from app.admin.api.operations import OperationRouter
 from app.admin.api.schemas.jobs import CurrentPdf, JobStatus, ReleaseStatus
 from app.admin.api.security import CurrentKey, ensure_role
-from app.admin.queries import submissions
+from app.admin.queries import responses, submissions
 from app.deps import get_deps
 
 router = OperationRouter(
@@ -48,6 +48,85 @@ class SubmissionCommercialContext(BaseModel):
         default=None, description="Pedido ligado exclusivamente a esta submissão; nulo se ausente."
     )
     lead_data: SubmissionTracking | None = None
+
+
+class SubmissionResponse(BaseModel):
+    submission_id: UUID
+    form_slug: str
+    form_version: str
+    form_version_number: int
+    created_at: AwareDatetime
+    historical_version_available: bool
+    generation: Literal["pdf", "none", "unknown"]
+    status: Literal["captured", "queued", "running", "completed", "failed", "unknown"]
+    job_public_id: str | None = None
+    attempt: int | None = None
+    lead_data: dict[str, Any] | None = None
+
+
+class SubmissionResponsePage(BaseModel):
+    items: list[SubmissionResponse]
+    next_cursor: str | None = None
+    total: int
+
+
+class SubmissionQuery(responses.ResponseSelection):
+    include_lead_data: bool = False
+    limit: int = Field(default=50, ge=1, le=200)
+    cursor: str | None = Field(default=None, max_length=2000)
+
+
+@router.operation(
+    "GET",
+    "/submissions",
+    operation_id="list_submissions",
+    role="leitura",
+    lead_data=True,
+    summary="Consultar central de respostas",
+    description="Uma linha por submissão, com ou sem PDF. Período inclusivo no início e exclusivo no fim, com fuso obrigatório. Busca por identidade histórica ou referência e ordem por nome exigem total e include_lead_data=true. Cursor ligado a filtros, ordem e composição da seleção; novas submissões posteriores ao início da paginação ficam para uma nova consulta. Commit tardio ou outra mudança na seleção invalida o cursor com 422 e exige reinício completo. Contagem e itens da página usam a mesma visibilidade transacional. Não gera nem entrega dados a serviços externos.",
+    returns="Página de respostas, total filtrado e cursor; sem plano, tokens ou URLs de participante.",
+    response_model=SubmissionResponsePage,
+    errors={403: LEAD_DATA_403},
+)
+def list_submissions(
+    key: CurrentKey,
+    query: Annotated[SubmissionQuery, Query()],
+) -> SubmissionResponsePage:
+    if query.include_lead_data or query.q or query.order.startswith("name_"):
+        ensure_role(key, "total", what="Ler dados da participante")
+    with get_deps().sessions() as session:
+        result = responses.listing(
+            session,
+            responses.ResponseSelection(**query.model_dump()),
+            with_lead=query.include_lead_data,
+            limit=query.limit,
+            cursor=query.cursor,
+        )
+    return SubmissionResponsePage(**result)
+
+
+@router.operation(
+    "GET",
+    "/submissions/{submission_id}",
+    operation_id="get_submission",
+    role="leitura",
+    lead_data=True,
+    summary="Ler respostas de uma submissão",
+    description="Referência exata do envio. Identidade e respostas originais com rótulos da versão histórica somente com papel total e include_lead_data=true. Histórico ausente é explícito, sem recorrer ao cadastro atual. Não lê plano nem altera processamento.",
+    returns="Metadados do envio e, quando autorizado, respostas históricas.",
+    response_model=SubmissionResponse,
+    errors={403: LEAD_DATA_403, 404: "Submissão não encontrada."},
+)
+def get_submission(
+    submission_id: UUID, key: CurrentKey, include_lead_data: bool = False
+) -> SubmissionResponse:
+    if include_lead_data:
+        ensure_role(key, "total", what="Ler dados da participante")
+    with get_deps().sessions() as session:
+        result = responses.detail(session, submission_id, with_lead=include_lead_data)
+    if result is None:
+        raise ApiError("not_found", "Submissão não encontrada.")
+    return SubmissionResponse(**result)
 
 
 @router.operation(

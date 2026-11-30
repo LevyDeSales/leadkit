@@ -45,7 +45,7 @@ DEFS_PREFIX = "#/$defs/"
 # O argumento que liga o dado da lead nas operações que o têm, e os que sondam quem é lead (por
 # operação). Sem `GERADOR_MCP_LEAD_DATA=1`, somem da ferramenta.
 LEAD_FLAG = "include_lead_data"
-LEAD_PROBES: Mapping[str, tuple[str, ...]] = {"list_jobs": ("q",)}
+LEAD_PROBES: Mapping[str, tuple[str, ...]] = {"list_jobs": ("q",), "list_submissions": ("q",)}
 
 CONFIRM = "confirm"
 CONFIRM_PREFIX = "confirm_"
@@ -542,6 +542,8 @@ def _without_lead_data(tool: ToolSpec) -> ToolSpec:
     schema = copy.deepcopy(dict(tool.input_schema))
     schema["properties"] = {k: v for k, v in schema["properties"].items() if k not in hidden}
     schema["required"] = [name for name in schema["required"] if name not in hidden]
+    if tool.name == "list_submissions":
+        schema["properties"]["order"]["enum"] = ["newest", "oldest"]
     note = (
         "Nota do servidor MCP: os dados da lead estão desligados (`GERADOR_MCP_LEAD_DATA`): "
         f"`{LEAD_FLAG}` fica sempre falso, e a resposta não traz nome, e-mail nem respostas da lead."
