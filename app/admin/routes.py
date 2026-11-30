@@ -359,7 +359,10 @@ def _response_params(request):
         value = params.pop(key + "_local", None)
         if value:
             try:
-                params[key] = datetime.fromisoformat(value).replace(tzinfo=LOCAL_TZ).isoformat()
+                parsed = datetime.fromisoformat(value)
+                params[key] = (
+                    parsed if parsed.tzinfo else parsed.replace(tzinfo=LOCAL_TZ)
+                ).isoformat()
             except ValueError:
                 params[key] = value
     return params
@@ -374,11 +377,17 @@ def _response_local_dates(params):
         raw = params.get(key, "")
         try:
             value = datetime.fromisoformat(raw)
-            dates[key] = (
-                value.astimezone(LOCAL_TZ).replace(tzinfo=None).isoformat() if value.tzinfo else raw
-            )
+            # Controles nativos descartam frações de segundo em alguns motores.
+            # O modo avançado submete o instante canônico visível, com seu fuso original.
+            advanced = not value.tzinfo or value.microsecond != 0
+            dates[key] = {
+                "advanced": advanced,
+                "value": raw
+                if advanced
+                else value.astimezone(LOCAL_TZ).replace(tzinfo=None).isoformat(),
+            }
         except ValueError:
-            dates[key] = raw
+            dates[key] = {"advanced": bool(raw), "value": raw}
     return dates
 
 
@@ -435,8 +444,19 @@ def response_single_export_page(
             "admin/response_export_error.html",
             {
                 "message": exc.detail,
-                "back_url": f"/admin/responses/{submission_id}?"
-                + urlencode({k: v for k, v in request.query_params.items() if k != "format"}),
+                "back_url": (
+                    "/admin/responses?"
+                    if exc.code == "not_found"
+                    else f"/admin/responses/{submission_id}?"
+                )
+                + urlencode(
+                    {
+                        k: v
+                        for k, v in _response_params(request).items()
+                        if k in ResponseSelection.model_fields
+                        or (exc.code != "not_found" and k in ("cursor", "limit"))
+                    }
+                ),
             },
             status_code=422 if exc.code != "not_found" else 404,
         )

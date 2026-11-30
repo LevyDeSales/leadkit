@@ -114,18 +114,37 @@ no JSON. Nunca inclui plano, consentimento, tracking, pontuação, tokens, links
 Política conservadora: mesma chave, mesmo formulário e definição integral da pergunta idêntica
 (rótulo, tipo, opções, condições e demais propriedades) reutilizam a coluna. Adicionar uma
 pergunta não duplica as inalteradas. Qualquer alteração da definição cria outra coluna, sem
-adivinhar equivalência semântica. Cabeçalho desambigua formulário/chave/rótulo/versões/hash;
-o dicionário XLSX registra definição e versões. Sem histórico, usa chave e versão próprias,
+adivinhar equivalência semântica. O cabeçalho legível contém pergunta integral, formulário,
+versões e referência P001, P002 etc. (válida dentro daquele arquivo). A coluna original ligada
+pela mesma referência conserva chave e hash SHA-256 integral; o dicionário XLSX registra também
+a definição histórica. Sem histórico, usa chave e versão próprias,
 sem recorrer ao cadastro ou à definição atuais.
 
 CSV: UTF-8 com BOM, delimitador `;`, campos entre aspas e CRLF, com multiline preservado.
 Um apóstrofo neutraliza prefixos `=`, `+`, `-`, `@`, inclusive depois de espaços/controles,
 e números com zeros iniciais. Só o arquivo muda; JSON original conserva o valor exato.
+A exceção à proteção é exclusiva das células originais produzidas pela serialização: um número
+JSON completo, validado pela gramática numérica JSON, permanece literal, inclusive negativo.
+Texto arbitrário começando por hífen nunca recebe essa exceção; strings originais têm aspas JSON.
+Após `csv.reader`, `json.loads` recupera cada valor presente original sem remover apóstrofos.
 Importadores CSV têm inferências distintas: prefira XLSX para garantia de células textuais.
 
+Ordem CSV: nove campos de contexto com finalidade/situação humanas; todas as perguntas legíveis;
+finalidade/situação em códigos originais; todos os JSONs originais. Não intercala JSON entre perguntas.
+O individual seleciona somente o UUID autorizado: parâmetros extras de seleção não restringem esse envio.
+
 XLSX: todas as células são texto, sem fórmulas ou hyperlinks automáticos; cabeçalho destacado,
-autofiltro, primeira linha congelada, wrap e larguras controladas. Abas Respostas, Dicionário e
-Metadados. Todas as abas são verificadas antes da escrita: máximo de 32.767 unidades UTF-16
+autofiltro, primeira linha e referência do envio congeladas nas abas de respostas, wrap e larguras
+controladas. **Respostas** contém os nove campos humanos e todas as perguntas legíveis;
+**Dados originais** contém referência do envio, códigos de finalidade/situação e todos os JSONs.
+Mesma referência de envio liga as linhas, na mesma ordem; referências P001 etc. ligam as colunas
+ao **Dicionário**, com pergunta, formulário, chave, versões, hash e definição. **Metadados** explica
+seleção, quantidade e convenções. Concatenar Respostas com Dados originais, sem repetir sua primeira
+coluna, recompõe a tabela lógica do CSV (ressalvada a proteção de apresentação do CSV).
+Alturas são calculadas pelo conteúdo e quebras de texto. Se o cabeçalho não couber na altura máxima
+de 409 pontos, o XLSX é recusado com orientação de CSV; o corpo pode exigir expandir/consultar
+células excepcionalmente longas no aplicativo. Nada é apagado ou encurtado para caber.
+Todas as abas são verificadas antes da escrita: máximo de 32.767 unidades UTF-16
 por célula (excesso orienta CSV/divisão), 1.048.576 linhas e 16.384 colunas, além dos limites
 operacionais menores. Nada é truncado pela biblioteca. Datas ficam em texto com fuso.
 
@@ -134,3 +153,10 @@ MIME `text/csv; charset=utf-8` ou
 `respostas.csv`/`respostas.xlsx`, `Content-Disposition: attachment`, `no-store` e `nosniff`.
 O detalhe acrescenta `lead_data.answer_groups`, etapas históricas e opções em `parts` para
 listas, sem quebrar heurísticamente rótulos contendo ponto e vírgula. `answer_rows` permanece.
+
+Na central HTML, instantes com frações de segundo aparecem em campos textuais
+identificados como ISO com fuso (precisão avançada), usando o parâmetro canônico visível.
+Reaplicar não arredonda o período. Datas representáveis no controle nativo usam Brasília;
+valores sem fuso no modo avançado são recusados, preservando o texto para correção.
+Um download individual ausente retorna 404 com acesso à central filtrada, sem cursor anterior;
+outros erros de um envio existente podem voltar ao detalhe. Não recupera dados excluídos.

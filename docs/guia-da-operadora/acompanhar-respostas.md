@@ -26,7 +26,10 @@ Em “Com PDF”, na lista de pedidos (`/admin`), use “Buscar” por nome, e-m
 
 Na central, escolha o formulário pelo título e informe datas/horários de Brasília (início
 inclusivo e fim exclusivo). Clique em “Filtrar respostas” para aplicar os critérios antes
-de baixar. “Reabrir com estes filtros” recupera uma página vencida sem limpar os critérios.
+de baixar. Períodos com frações de segundo usam campos “ISO com fuso (precisão avançada)”:
+o texto completo, como `2026-11-30T12:00:00.123456Z`, conserva a precisão e o fuso indicado.
+Você pode editar esse texto; informe sempre Z ou um deslocamento como -03:00. Reaplicar filtros
+não arredonda esses limites. “Reabrir com estes filtros” recupera uma página vencida sem limpar os critérios.
 No detalhe, as perguntas seguem etapas históricas; “Localizar neste envio” informa a quantidade
 encontrada e Escape limpa a busca. Sem JavaScript, todas as perguntas continuam abertas.
 
@@ -40,15 +43,22 @@ quebra de texto, dicionário e metadados. Todas as células são texto, preserva
 sem executar fórmulas ou abrir links automáticos. CSV usa UTF-8 com BOM e ponto e vírgula;
 possíveis fórmulas e números com zeros iniciais recebem um apóstrofo de proteção somente no arquivo.
 
-Uma linha representa um envio. Cada pergunta tem apresentação e JSON original, conservando tipos,
-listas, vazio, zero e falso. `[Ausente]` no JSON significa chave não respondida;
+Uma linha representa um envio. No Excel, a aba **Respostas** prioriza perguntas completas e respostas,
+com finalidade e situação por extenso. **Dados originais** conserva códigos e JSON, incluindo tipos,
+listas, vazio, zero e falso. A referência do envio liga a mesma linha nas duas abas. P001, P002 etc.
+ligam cada pergunta ao **Dicionário**, com chave, versões e definição histórica; essas referências
+valem dentro do arquivo. **Metadados** registra seleção e quantidade efetiva. No CSV, todos os campos
+legíveis vêm primeiro e os códigos/JSONs originais ficam ao final, com referências equivalentes. `[Ausente]` no JSON significa chave não respondida;
 `[Não pertence à versão]` indica coluna de outra definição histórica. Perguntas alteradas ganham
 colunas distintas; as idênticas reutilizam colunas. Não inclui plano, consentimentos ou links.
 
 Limites: 10.000 envios, 2.000 colunas, 500.000 células e 32 MiB de conteúdo/arquivo; definições históricas também
 contam no limite de leitura. Divida por período, formulário ou versão. Excel recusa células acima
-de 32.767 caracteres: use CSV para conservar textos extensos. A recusa não entrega arquivo parcial
-e oferece volta com contexto. O contador da tela não congela a seleção: o arquivo reflete os envios
+de 32.767 caracteres ou cabeçalhos que excedem a altura máxima legível: use CSV para conservar
+textos extensos. Alturas se adaptam ao conteúdo; respostas excepcionalmente extensas podem
+exigir abrir a célula no seu aplicativo, sem perda do conteúdo. A recusa não entrega arquivo parcial
+e oferece volta com contexto. Se o envio já foi excluído pela retenção, a volta abre a central
+com os filtros e a ordem conservados, sem tentar recriar as respostas. O contador da tela não congela a seleção: o arquivo reflete os envios
 disponíveis na exportação. Guarde os arquivos conforme a política de dados da sua operação.
 
 ## Acompanhar o envio das respostas às integrações

@@ -39,6 +39,7 @@ class ResponseTable:
     headers: list[str]
     rows: list[list[str]]
     dictionary: list[list[str]]
+    readable_columns: int
 
 
 def _json(value):
@@ -111,12 +112,40 @@ def build_table(session, selection, *, submission_id=None):
             )
         prepared.append((values, cells))
     headers = list(BASE_COLUMNS)
-    dictionary = [["Coluna", "Formulário", "Chave", "Versões", "Definição histórica"]]
-    for (form, name, signature), column in columns.items():
+    dictionary = [
+        [
+            "Coluna",
+            "Pergunta",
+            "Formulário",
+            "Chave",
+            "Versões",
+            "Hash da definição",
+            "Definição histórica",
+        ]
+    ]
+    original_headers = []
+    for index, ((form, name, signature), column) in enumerate(columns.items(), start=1):
         versions = ",".join(map(str, sorted(column["versions"])))
-        title = f"{form} · {name} · {column['label']} · v{versions} · {hashlib.sha256(signature.encode()).hexdigest()[:10]}"
-        headers.extend([title, title + " [JSON original]"])
-        dictionary.append([title, form, name, versions, _json(column["question"])])
+        reference = f"P{index:03}"
+        title = f"{column['label']}\n[{reference} · {form} · v{versions}]"
+        headers.append(title)
+        original_headers.append(
+            f"{reference} · {form} · {name} · v{versions} · {hashlib.sha256(signature.encode()).hexdigest()} [JSON original]"
+        )
+        dictionary.append(
+            [
+                reference,
+                column["label"],
+                form,
+                name,
+                versions,
+                hashlib.sha256(signature.encode()).hexdigest(),
+                _json(column["question"]),
+            ]
+        )
+    readable_columns = len(headers)
+    headers.extend(["Finalidade [código original]", "Situação [código original]"])
+    headers.extend(original_headers)
     if len(headers) > MAX_COLUMNS:
         raise ApiError(
             "validation_failed", "A seleção excede 2000 colunas. Divida por formulário ou versão."
@@ -126,15 +155,27 @@ def build_table(session, selection, *, submission_id=None):
             "validation_failed",
             "A seleção excede 500000 células. Divida por período, formulário ou versão.",
         )
-    rows = [
-        values
-        + [
-            value
+    purposes = {"none": "Somente respostas", "pdf": "Com PDF", "unknown": "Histórico indisponível"}
+    states = {
+        "captured": "Respostas salvas",
+        "queued": "Aguardando geração",
+        "running": "Em geração",
+        "completed": "Geração concluída",
+        "failed": "Falha na geração",
+        "unknown": "Situação indisponível",
+    }
+    rows = []
+    for values, cells in prepared:
+        readable = list(values)
+        readable[4] = purposes[values[4]]
+        readable[5] = states[values[5]]
+        pairs = [
+            cells.get(key, ["[Não pertence à versão]", "[Não pertence à versão]"])
             for key in columns
-            for value in cells.get(key, ["[Não pertence à versão]", "[Não pertence à versão]"])
         ]
-        for values, cells in prepared
-    ]
+        rows.append(
+            readable + [pair[0] for pair in pairs] + values[4:6] + [pair[1] for pair in pairs]
+        )
     total_bytes = sum(
         len(value.encode("utf-8")) for row in [headers, *rows, *dictionary] for value in row
     )
@@ -143,7 +184,7 @@ def build_table(session, selection, *, submission_id=None):
             "validation_failed",
             "O conteúdo tabular excede 32 MiB. Divida por período, formulário ou versão.",
         )
-    return ResponseTable(headers, rows, dictionary)
+    return ResponseTable(headers, rows, dictionary, readable_columns)
 
 
 def _csv_text(value):
@@ -161,9 +202,41 @@ def _csv_text(value):
 def render_csv(table):
     stream = io.StringIO(newline="")
     writer = csv.writer(stream, delimiter=";", quoting=csv.QUOTE_ALL, lineterminator="\r\n")
-    for row in [table.headers, *table.rows]:
-        writer.writerow([_csv_text(value) for value in row])
+    for row_number, row in enumerate([table.headers, *table.rows]):
+        writer.writerow(
+            [
+                value
+                if (
+                    row_number > 0
+                    and column >= table.readable_columns + 2
+                    and re.fullmatch(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", value)
+                )
+                else _csv_text(value)
+                for column, value in enumerate(row)
+            ]
+        )
     return stream.getvalue().encode("utf-8-sig")
+
+
+def _wrapped_height(value, width):
+    """Reserva margem para a fonte Calibri 11 e quebra também palavras sem espaços."""
+    from xlsxwriter.utility import xl_pixel_width
+
+    available = width * 7 - 16
+    lines = 0
+    for paragraph in value.split("\n"):
+        used = 0
+        lines += 1
+        for word in re.findall(r"\S+\s*", paragraph):
+            pixels = xl_pixel_width(word)
+            if used and used + pixels > available:
+                lines += 1
+                used = 0
+            while pixels > available:
+                lines += 1
+                pixels -= available
+            used += pixels
+    return max(32, lines * 16 + 8)
 
 
 def render_xlsx(table, selection):
@@ -177,7 +250,7 @@ def render_xlsx(table, selection):
         ["Datas", "Texto ISO 8601 com fuso UTC; intervalo inicial inclusivo e final exclusivo."],
         [
             "Valores",
-            "Todas as células são texto. Cada pergunta inclui apresentação e JSON original para preservar tipos, listas e vazio.",
+            "Todas as células são texto. Respostas prioriza leitura humana. Dados originais conserva códigos e JSON por pergunta; a referência do envio liga as linhas e P001, P002 etc. ligam as colunas ao Dicionário (referências deste arquivo).",
         ],
         [
             "Ausência",
@@ -193,7 +266,20 @@ def render_xlsx(table, selection):
         ],
     ]
     sheets = [
-        ("Respostas", [table.headers, *table.rows]),
+        (
+            "Respostas",
+            [
+                table.headers[: table.readable_columns],
+                *[row[: table.readable_columns] for row in table.rows],
+            ],
+        ),
+        (
+            "Dados originais",
+            [
+                [table.headers[0], *table.headers[table.readable_columns :]],
+                *[[row[0], *row[table.readable_columns :]] for row in table.rows],
+            ],
+        ),
         ("Dicionário", table.dictionary),
         ("Metadados", metadata),
     ]
@@ -224,12 +310,21 @@ def render_xlsx(table, selection):
         text = book.add_format({"text_wrap": True, "valign": "top", "num_format": "@"})
         for name, rows in sheets:
             sheet = book.add_worksheet(name)
-            sheet.freeze_panes(1, 0)
-            sheet.set_row(0, 48)
-            sheet.set_column(0, len(rows[0]) - 1, 32)
+            sheet.freeze_panes(1, 1 if name in ("Respostas", "Dados originais") else 0)
+            width = 42 if name in ("Respostas", "Dados originais") else 36
+            sheet.set_column(0, len(rows[0]) - 1, width)
             if len(rows) > 1:
                 sheet.autofilter(0, 0, len(rows) - 1, len(rows[0]) - 1)
             for r, row in enumerate(rows):
+                # Dimensiona pela quebra efetiva estimada em pixels da fonte padrão, inclusive
+                # palavras extensas e quebras explícitas; não presume um tamanho de pergunta.
+                height = max(_wrapped_height(value, width) for value in row)
+                if r == 0 and height > 409:
+                    raise ApiError(
+                        "validation_failed",
+                        "Um cabeçalho excede a altura legível do Excel. Use CSV para conservar a pergunta integral.",
+                    )
+                sheet.set_row(r, min(height, 409))
                 for c, value in enumerate(row):
                     if sheet.write_string(r, c, value, header if r == 0 else text) != 0:
                         raise ApiError(

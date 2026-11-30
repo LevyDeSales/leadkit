@@ -16,6 +16,14 @@ def csv_rows(response):
     return list(csv.reader(io.StringIO(response.content.decode("utf-8-sig")), delimiter=";"))
 
 
+def workbook_rows(book):
+    """Reconstrói a tabela lógica do CSV pelas referências de envio, sem perder a aba original."""
+    readable = list(book["Respostas"].values)
+    originals = list(book["Dados originais"].values)
+    assert [row[0] for row in readable[1:]] == [row[0] for row in originals[1:]]
+    return [list(left) + list(right[1:]) for left, right in zip(readable, originals, strict=True)]
+
+
 def test_csv_download_reads_historical_capture_and_requires_opt_in(deps):
     submission_id = stored_capture(deps)
     client = api_client(deps)
@@ -57,9 +65,9 @@ def test_excel_matches_csv_and_writes_text_not_formulas(deps):
     assert response.status_code == 200, response.text
     book = load_workbook(io.BytesIO(response.content))
     sheet = book["Respostas"]
-    assert sheet.freeze_panes == "A2"
+    assert sheet.freeze_panes == "B2"
     assert sheet.auto_filter.ref
-    excel = list(sheet.values)
+    excel = workbook_rows(book)
     assert list(excel[0]) == rows[0]
     assert excel[1][0] == submission_id
     assert "00123" in excel[1]
@@ -199,6 +207,7 @@ def test_excel_refuses_long_cells_but_csv_conserves_content(deps):
 
 def test_columns_reuse_only_identical_historical_questions(deps):
     from copy import deepcopy
+    from datetime import UTC, datetime
     from uuid import UUID, uuid4
 
     import sqlalchemy as sa
@@ -213,6 +222,7 @@ def test_columns_reuse_only_identical_historical_questions(deps):
     original_id = stored_capture(deps, document)
     with deps.sessions.begin() as session:
         original = session.get_one(Submission, UUID(original_id))
+        original.created_at = datetime(2026, 1, 1, tzinfo=UTC)
         form_id = session.scalar(sa.select(Form.id).where(Form.slug == "capture-test"))
         for version in (2, 3):
             changed = deepcopy(document)
@@ -249,6 +259,7 @@ def test_columns_reuse_only_identical_historical_questions(deps):
                     answers={**original.answers, "genero": "Texto sintético"},
                     consent={},
                     idempotency_key=f"historical-{version}",
+                    created_at=datetime(2026, 1, version, tzinfo=UTC),
                 )
             )
     pdf_job = new_lead_job(deps, "Outra participante", "outra@example.test")
@@ -259,25 +270,36 @@ def test_columns_reuse_only_identical_historical_questions(deps):
     names = [
         h
         for h in rows[0]
-        if h.startswith("capture-test · nome · ") and not h.endswith("[JSON original]")
+        if h.startswith("Seu nome") and "capture-test" in h and not h.endswith("[JSON original]")
     ]
     choices = [
-        h for h in rows[0] if " · preferencias · " in h and not h.endswith("[JSON original]")
+        h for h in rows[0] if h.startswith("Quais caminhos?") and not h.endswith("[JSON original]")
     ]
     assert len(names) == 1 and "v1,2,3" in names[0]
     assert len(choices) == 2
-    gender = next(i for i, h in enumerate(rows[0]) if " · genero · " in h)
+    gender = next(i for i, h in enumerate(rows[0]) if h.startswith("Seu gênero"))
     assert rows[1][gender] == "[Não pertence à versão]"
     assert "Segundo caminho; Primeiro caminho" in rows[1]
     assert "Segundo caminho; Opção mudou; integral" in rows[3]
     assert len(rows) == 5
     assert rows[4][0] == str(pdf_job.submission_id)
-    assert any(column.startswith("demo · nome · ") for column in rows[0])
+    assert any(
+        "demo · v" in column and not column.endswith("[JSON original]") for column in rows[0]
+    )
     xlsx = client.get(
         "/admin/api/v1/submissions/export?include_lead_data=true&order=oldest&format=xlsx"
     )
     book = load_workbook(io.BytesIO(xlsx.content))
-    assert next(iter(book["Respostas"].values)) == tuple(rows[0])
+    logical = workbook_rows(book)
+    readable_columns = book["Respostas"].max_column
+    assert logical[0] == rows[0]
+    assert len(logical) == len(rows)
+    for excel_row, csv_row in zip(logical[1:], rows[1:], strict=True):
+        assert excel_row[readable_columns:] == csv_row[readable_columns:]
+        for excel_cell, csv_cell in zip(
+            excel_row[:readable_columns], csv_row[:readable_columns], strict=True
+        ):
+            assert csv_cell in (excel_cell, "'" + excel_cell)
 
 
 def test_mcp_stdio_downloads_over_real_local_http(deps, tmp_path):
@@ -419,5 +441,264 @@ def test_invalid_filter_keeps_other_precise_local_dates(deps):
         },
     )
     assert page.status_code == 422
-    assert 'value="2026-11-01T09:34:56.123456"' in page.text
-    assert 'value="2026-11-02T09:34:56.123456"' in page.text
+    assert 'value="2026-11-01T12:34:56.123456+00:00"' in page.text
+    assert 'value="2026-11-02T12:34:56.123456+00:00"' in page.text
+
+
+def test_missing_export_recovers_filtered_list_without_stale_cursor(deps):
+    from html.parser import HTMLParser
+    from urllib.parse import parse_qs, urlsplit
+
+    from test_admin import login
+
+    class Links(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.links = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "a":
+                self.links.append(dict(attrs).get("href", ""))
+
+    stored_capture(deps)
+    client = api_client(deps)
+    assert login(client).status_code == 303
+    result = client.get(
+        "/admin/responses/00000000-0000-0000-0000-ffffffffffff/export",
+        params={
+            "format": "csv",
+            "form": "capture-test",
+            "order": "oldest",
+            "cursor": "expired",
+            "next": "https://example.test/elsewhere",
+        },
+    )
+    assert result.status_code == 404
+    assert "content-disposition" not in result.headers
+    links = Links()
+    links.feed(result.text)
+    back = next(link for link in reversed(links.links) if link.startswith("/admin/responses"))
+    assert urlsplit(back).path == "/admin/responses"
+    assert parse_qs(urlsplit(back).query) == {"form": ["capture-test"], "order": ["oldest"]}
+    recovered = client.get(back)
+    assert recovered.status_code == 200
+    assert "1 envio encontrado" in recovered.text
+    assert "Baixar este 1 envio" in recovered.text
+
+
+@pytest.mark.parametrize("fraction", ["123", "123456"])
+@pytest.mark.parametrize("offset", ["Z", "+00:00", "-03:00", "+05:30"])
+def test_precise_filters_roundtrip_visible_controls_with_other_filters(deps, offset, fraction):
+    from datetime import datetime
+    from html.parser import HTMLParser
+    from uuid import UUID
+
+    from test_admin import login
+
+    from app.models import Submission
+
+    class Inputs(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.values = {}
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "input" and attrs.get("id", "").startswith("response-received"):
+                self.values[attrs["name"]] = attrs
+
+    # O intervalo é definido com fuso explícito, independente do fuso da máquina.
+    start = f"2026-11-30T12:00:00.{fraction}{offset}"
+    end = f"2026-11-30T12:00:00.123457{offset}"
+    submission_id = stored_capture(deps)
+    with deps.sessions.begin() as session:
+        session.get_one(Submission, UUID(submission_id)).created_at = datetime.fromisoformat(start)
+    client = api_client(deps)
+    assert login(client).status_code == 303
+    filters = {
+        "form": "capture-test",
+        "generation": "none",
+        "status": "captured",
+        "order": "oldest",
+    }
+    page = client.get(
+        "/admin/responses", params={**filters, "received_from": start, "received_until": end}
+    )
+    assert page.status_code == 200
+    inputs = Inputs()
+    inputs.feed(page.text)
+    assert set(inputs.values) == {"received_from", "received_until"}
+    assert all(field["type"] == "text" for field in inputs.values.values())
+    assert inputs.values["received_from"]["value"] == start
+    assert inputs.values["received_until"]["value"] == end
+    submitted = {**filters, **{name: field["value"] for name, field in inputs.values.items()}}
+    again = client.get("/admin/responses", params=submitted)
+    assert again.status_code == 200 and "1 envio encontrado" in again.text
+    rows = csv_rows(client.get("/admin/responses/export", params={**submitted, "format": "csv"}))
+    assert len(rows) == 2 and rows[1][0] == submission_id
+    invalid = client.get("/admin/responses", params={**submitted, "form_version": 0})
+    assert invalid.status_code == 422
+    preserved = Inputs()
+    preserved.feed(invalid.text)
+    assert preserved.values["received_from"]["value"] == start
+
+
+def test_workbook_prioritizes_human_questions_and_links_all_original_values(deps):
+    import json
+
+    from openpyxl import load_workbook
+    from test_admin_capture_reading import reading_document
+
+    document = reading_document()
+    label = "Como você organiza a conferência dos documentos recebidos, distribui as atividades entre as responsáveis e acompanha os prazos quando várias solicitações chegam no mesmo dia?"
+    existing = sum(len(step["questions"]) for step in document["steps"])
+    for index in range(50 - existing):
+        name = f"rotina_{index + 1:02}"
+        document["steps"][-1]["questions"].append(
+            {
+                "name": name,
+                "kind": "textarea",
+                "required": False,
+                "max_length": 2000,
+                "label": f"Pergunta {index + 1:02}: {label}",
+            }
+        )
+        document["examples"]["answers"][name] = (
+            "Primeira linha completa\n" + "Resposta sintética integral. " * 18
+        )
+    submission_id = stored_capture(deps, document)
+    client = api_client(deps)
+    path = f"/admin/api/v1/submissions/{submission_id}/export"
+    result = client.get(path, params={"format": "xlsx", "include_lead_data": True})
+    assert result.status_code == 200
+    book = load_workbook(io.BytesIO(result.content))
+    assert book.sheetnames == ["Respostas", "Dados originais", "Dicionário", "Metadados"]
+    readable = list(book["Respostas"].values)
+    original = list(book["Dados originais"].values)
+    assert len(readable[0]) == 59  # nove campos de contexto e exatamente 50 perguntas
+    assert readable[1][4:6] == ("Somente respostas", "Respostas salvas")
+    assert original[1][:3] == (submission_id, "none", "captured")
+    assert all("JSON" not in heading for heading in readable[0])
+    assert all("hash" not in heading.lower() for heading in readable[0])
+    assert book["Respostas"].freeze_panes == "B2"
+    assert book["Respostas"].row_dimensions[1].height > 48
+    assert book["Respostas"].row_dimensions[1].height <= 409
+    assert book["Respostas"].row_dimensions[2].height > 48
+    saved = client.get(f"/admin/api/v1/submissions/{submission_id}?include_lead_data=true").json()[
+        "lead_data"
+    ]["answers"]
+    for index, question in enumerate(q for step in document["steps"] for q in step["questions"]):
+        heading = readable[0][9 + index]
+        assert question["label"] in heading
+        assert (
+            f"P{index + 1:03} · capture-test · {question['name']} · v1 · " in original[0][3 + index]
+        )
+        assert original[0][3 + index].endswith("[JSON original]")
+        answer = saved.get(question["name"], "[Ausente]")
+        raw = original[1][3 + index]
+        if question["name"] not in saved:
+            assert raw == "[Ausente]"
+        else:
+            assert json.loads(raw) == answer
+    csv_data = csv_rows(client.get(path, params={"format": "csv", "include_lead_data": True}))
+    assert csv_data[0] == list(readable[0]) + list(original[0][1:])
+    assert csv_data[1] == list(readable[1]) + list(original[1][1:])
+    assert all(
+        cell.data_type != "f" and cell.hyperlink is None
+        for sheet in book
+        for row in sheet
+        for cell in row
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        -42,
+        -1,
+        -0.5,
+        -1e20,
+        0,
+        False,
+        None,
+        "-42",
+        "00123",
+        "-1+1",
+        "=SUM(A1)",
+        " \ufeff=1+1",
+        [],
+        {},
+        ["=1", -2],
+        {"signed": -1},
+        "[Ausente]",
+        "[Não pertence à versão]",
+    ],
+)
+def test_original_json_roundtrips_in_single_and_filtered_files(deps, value):
+    import json
+    from uuid import UUID
+
+    from openpyxl import load_workbook
+
+    from app.models import Submission
+
+    submission_id = stored_capture(deps)
+    with deps.sessions.begin() as session:
+        original = session.get_one(Submission, UUID(submission_id))
+        original.answers = {**original.answers, "signed": value}
+        original.answers.pop("observacao", None)
+    client = api_client(deps)
+    for path in (
+        f"/admin/api/v1/submissions/{submission_id}/export",
+        "/admin/api/v1/submissions/export?form=capture-test",
+    ):
+        csv_data = csv_rows(client.get(path, params={"format": "csv", "include_lead_data": True}))
+        result = client.get(path, params={"format": "xlsx", "include_lead_data": True})
+        assert result.status_code == 200
+        book = load_workbook(io.BytesIO(result.content))
+        excel = workbook_rows(book)
+        index = next(i for i, header in enumerate(csv_data[0]) if " · signed · " in header)
+        assert csv_data[1][index] == excel[1][index]
+        for decoded in (json.loads(csv_data[1][index]), json.loads(excel[1][index])):
+            assert decoded == value
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                assert isinstance(decoded, (int, float)) and not isinstance(decoded, bool)
+            else:
+                assert type(decoded) is type(value)
+        missing = next(i for i, header in enumerate(csv_data[0]) if " · observacao · " in header)
+        assert csv_data[1][missing] == excel[1][missing] == "[Ausente]"
+        # A apresentação permanece protegida, inclusive quando o valor é JSON numérico.
+        if (
+            isinstance(value, (int, float))
+            and value < 0
+            or value in ("-42", "-1+1", "=SUM(A1)", " \ufeff=1+1", "00123")
+        ):
+            display = next(
+                i
+                for i, heading in enumerate(csv_data[0][: book["Respostas"].max_column])
+                if heading.startswith("signed\n")
+            )
+            assert csv_data[1][display] == "'" + excel[1][display]
+        assert all(
+            cell.data_type != "f" and cell.hyperlink is None
+            for sheet in book
+            for row in sheet
+            for cell in row
+        )
+
+
+def test_impossible_header_height_refuses_excel_without_cutting_csv(deps):
+    from test_admin_capture_reading import reading_document
+
+    document = reading_document()
+    label = "Pergunta\n" * 30 + "Última linha"
+    document["steps"][-1]["questions"][-1]["label"] = label
+    submission_id = stored_capture(deps, document)
+    client = api_client(deps)
+    path = f"/admin/api/v1/submissions/{submission_id}/export"
+    refused = client.get(path, params={"format": "xlsx", "include_lead_data": True})
+    assert refused.status_code == 422
+    assert "cabeçalho" in refused.json()["detail"] and "CSV" in refused.json()["detail"]
+    assert "content-disposition" not in refused.headers
+    rows = csv_rows(client.get(path, params={"format": "csv", "include_lead_data": True}))
+    assert any(label in header for header in rows[0])
