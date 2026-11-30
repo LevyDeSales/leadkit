@@ -42,7 +42,7 @@ from app.admin_mcp.redaction import Redactor
 # para não ler um arquivo enorme do disco por engano.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 TIMEOUT = httpx.Timeout(60.0, connect=10.0)
-ACCEPT = "application/json, application/pdf, text/html;q=0.9"
+ACCEPT = "application/json, application/pdf, text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, text/html;q=0.9"
 _PATH_ARGUMENT = re.compile(r"\{([^}]+)\}")
 # O que um argumento de caminho pode ter. Sem `/`, `%`, `?`, `#`, espaço nem controle: nada que o
 # servidor da API decodifique ou interprete como outro caminho.

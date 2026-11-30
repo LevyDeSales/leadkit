@@ -575,3 +575,18 @@ fieldset.field { border: 0; margin: 0; padding: 0; min-width: 0; }
 #editor-form[data-unsaved="true"] { border-left: 3px solid var(--line-strong); padding-left: 12px; }
 #editor-form details > summary { overflow-wrap: anywhere; }
 #editor-form .savebar { flex-wrap: wrap; }
+.response-heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+.response-eyebrow { text-transform: uppercase; letter-spacing: .1em; font-size: .75rem; color: var(--muted, #52645f); margin-bottom: 6px; }
+.response-downloads { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 18px 0; }
+.response-export-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 20px; margin: 20px 0; background: #f0f6f3; border: 1px solid #d8e7df; border-radius: 12px; }
+.response-export-bar p { margin: 6px 0 0; max-width: 56ch; }
+.response-find { margin: 28px 0; max-width: 48rem; }
+.response-find label { display: block; font-weight: 600; margin-bottom: 8px; }
+.response-steps { display: flex; flex-wrap: wrap; gap: 12px 22px; padding: 16px 0; border-bottom: 1px solid #d8e7df; }
+.response-group { max-width: 76ch; margin: 32px 0; scroll-margin-top: 24px; }
+.response-answers { margin: 0; }
+.response-answers > div { padding: 18px 0; border-bottom: 1px solid #e3e9e5; }
+.response-answers dt { font-weight: 600; margin: 0 0 8px; }
+.response-answers dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+[data-response-answer][hidden], [data-response-group][hidden], [data-response-find][hidden] { display: none; }
+@media (max-width: 680px) { .response-export-bar { padding: 16px; } .response-downloads { width: 100%; } .response-downloads .btn { flex: 1; text-align: center; } .response-downloads p { width: 100%; } }

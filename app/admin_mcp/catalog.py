@@ -130,6 +130,7 @@ class ToolSpec:
     companions: tuple[str, ...]
     notes: tuple[str, ...] = ()
     fixed: Mapping[str, Fixed] = field(default_factory=dict)
+    lead_data_required: bool = False
 
     @property
     def marked(self) -> bool:
@@ -269,6 +270,8 @@ def select(tools: Iterable[ToolSpec], *, role: str, lead_data: bool) -> list[Too
         if tool.role == "total" and role != "total":
             continue
         if tool.lead_data and not show_lead_data:
+            if tool.lead_data_required:
+                continue
             if LEAD_FLAG not in tool.locations:
                 continue  # a resposta inteira é dado da lead: sem a opção, a ferramenta não existe
             tool = _without_lead_data(tool)
@@ -379,6 +382,7 @@ def _tool(
         destructive=bool(operation.get("x-destructive")),
         external_effect=bool(operation.get("x-external-effect")),
         lead_data=bool(operation.get("x-lead-data")),
+        lead_data_required=bool(operation.get("x-lead-data-required")),
         confirm_unless=confirm_unless,
         input_schema=schema,
         locations=locations,

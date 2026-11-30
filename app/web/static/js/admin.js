@@ -1,3 +1,57 @@
+// Downloads preparados no servidor. Sem JS, os links continuam funcionando com erro HTML.
+(() => {
+  "use strict";
+  const links = [...document.querySelectorAll('a[href^="/admin/responses/"][href*="/export?"]')];
+  if (!links.length) return;
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  links[0].parentElement.after(status);
+  let busy = false;
+  links.forEach((link) => link.addEventListener("click", async (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    links.forEach((item) => item.setAttribute("aria-disabled", "true"));
+    status.textContent = "Preparando arquivo completo…";
+    try {
+      const response = await fetch(link.href, {cache: "no-store", credentials: "same-origin"});
+      const mime = response.headers.get("content-type") || "";
+      if (!response.ok || !(mime.startsWith("text/csv") || mime.startsWith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))) {
+        const page = new DOMParser().parseFromString(await response.text(), "text/html");
+        throw new Error(page.querySelector('[role="alert"] p')?.textContent || "Não foi possível preparar o arquivo. Reabra a consulta e tente novamente.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const target = document.createElement("a");
+      target.href = url;
+      target.download = mime.startsWith("text/csv") ? "respostas.csv" : "respostas.xlsx";
+      target.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      status.textContent = "Arquivo completo preparado para download.";
+    } catch (error) {
+      status.textContent = `${error.message} Nenhum arquivo parcial foi entregue.`;
+    } finally {
+      busy = false;
+      links.forEach((item) => item.removeAttribute("aria-disabled"));
+    }
+  }));
+})();
+
+// Os links de exportação conservam os critérios aplicados, mesmo durante a edição dos campos.
+(() => {
+  const form = document.querySelector('form[action="/admin/responses"]');
+  if (!form) return;
+  const initial = new URLSearchParams(new FormData(form)).toString();
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  form.after(status);
+  form.addEventListener("input", () => {
+    status.textContent = new URLSearchParams(new FormData(form)).toString() === initial ? "" : "Há filtros alterados. Aplique para atualizar os resultados e downloads.";
+  });
+})();
+
 // Painel admin: o botão de copiar um endereço, como o público de um formulário. Sem este arquivo,
 // ou sem a área de transferência (http fora do localhost), o botão fica escondido, e o endereço
 // continua à vista num link, que dá para selecionar ou copiar pelo menu do link.
@@ -181,3 +235,30 @@ document.addEventListener("DOMContentLoaded", () => {
   const error = document.getElementById("problemas") || document.getElementById("aviso");
   if (error) reveal(form.querySelector('[aria-invalid="true"]') || error);
 });
+// Busca local: os textos permanecem escapados e completos no HTML, inclusive sem JavaScript.
+(() => {
+  "use strict";
+  const box = document.querySelector("[data-response-find]");
+  if (!box) return;
+  const input = box.querySelector("input");
+  const status = document.getElementById("response-find-count");
+  const rows = [...document.querySelectorAll("[data-response-answer]")];
+  const groups = [...document.querySelectorAll("[data-response-group]")];
+  const update = () => {
+    const term = input.value.trim().toLocaleLowerCase("pt-BR");
+    let found = 0;
+    rows.forEach((row) => {
+      row.hidden = !row.textContent.toLocaleLowerCase("pt-BR").includes(term);
+      if (!row.hidden) found += 1;
+    });
+    groups.forEach((group) => { group.hidden = !group.querySelector("[data-response-answer]:not([hidden])"); });
+    document.querySelectorAll('.response-steps a').forEach((link) => {
+      link.hidden = document.getElementById(link.hash.slice(1))?.hidden || false;
+    });
+    status.textContent = found ? `${found} pergunta${found === 1 ? "" : "s"} encontrada${found === 1 ? "" : "s"}.` : "Nenhum resultado. Apague a busca para ler todas as respostas.";
+  };
+  box.hidden = false;
+  input.addEventListener("input", update);
+  input.addEventListener("keydown", (event) => { if (event.key === "Escape") { input.value = ""; update(); } });
+  update();
+})();

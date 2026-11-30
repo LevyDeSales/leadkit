@@ -32,7 +32,12 @@ from app.admin_mcp.redaction import Redactor
 # O teto do texto que volta ao modelo. Uma resposta maior é cortada, e o corte é dito.
 MAX_TEXT = 400_000
 MAX_LISTED = 50  # itens de `errors` e de `reasons` que o texto lista
-EXTENSIONS = {"application/pdf": ".pdf", "text/html": ".html"}
+EXTENSIONS = {
+    "application/pdf": ".pdf",
+    "text/html": ".html",
+    "text/csv": ".csv",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+}
 
 
 @dataclass(frozen=True)

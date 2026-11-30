@@ -91,6 +91,8 @@ def test_the_server_lists_one_tool_per_operation_the_key_allows(world: World) ->
         "download_job_pdf",
         "get_job_plan_projection",
         "render_job_participant_preview",
+        "export_submissions",
+        "export_submission",
     }
     assert len(listed.tools) == 88
     for tool in listed.tools:

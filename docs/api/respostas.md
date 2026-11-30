@@ -82,5 +82,55 @@ acentos nem de collation linguística universal. A comparação final da ordem c
 Consumidoras que precisem de todos os resultados devem percorrer `next_cursor` até nulo,
 mantendo a seleção; `limit` limita apenas cada página. Em invalidação, devem descartar o parcial
 e reiniciar a consulta inteira, sem tratar o parcial como exportação completa. Cursores emitidos
-antes desta correção são recusados com 422 e exigem reinício. CSV/XLSX e seus limites operacionais
-pertencem às issues #86/#87. A navegação ampliada e os agrupamentos de leitura pertencem à #85.
+antes desta correção são recusados com 422 e exigem reinício.
+
+## Exportar respostas
+
+`GET /admin/api/v1/submissions/export` (`export_submissions`) recebe a seleção comum,
+`format=csv|xlsx` e `include_lead_data=true` obrigatório. A operação individual
+`GET /admin/api/v1/submissions/{submission_id}/export` (`export_submission`) recebe formato e
+opt-in. Ambas exigem papel total e custam cinco fichas, sem confirmação de efeito externo.
+O MCP só disponibiliza ambas com total e `GERADOR_MCP_LEAD_DATA=1`, conforme a extensão
+`x-lead-data-required`; salva arquivo 0600 com extensão, MIME, caminho, tamanho e SHA-256,
+sem respostas no chat. Sessão administrativa autoriza as rotas equivalentes
+`/admin/responses/export` e `/admin/responses/{submission_id}/export`.
+
+Uma instrução SQL aplica os mesmos filtros/ordem da central sob um snapshot da requisição,
+sem cursor, sem coleta HTTP por envio e sem transação persistida entre requisições.
+Limites explícitos: 10.000 envios, 2.000 colunas, 500.000 células, 32 MiB de respostas e definições históricas
+lidas (inclui definições repetidas), 32 MiB de conteúdo tabular e 32 MiB de arquivo final.
+O banco verifica o orçamento antes de carregar o conteúdo para Python. Ausência ou excesso
+retorna 422 com orientação de ajustar/dividir os filtros. O arquivo é preparado inteiro em
+memória antes de 200, sem temporários sensíveis no servidor e sem truncamento silencioso.
+O contador da tela não congela a seleção; Metadados registra filtros e quantidade efetiva no XLSX.
+
+Uma linha por submissão, com UUID, formulário, versão, recebimento UTC ISO com fuso,
+finalidade, situação e identidade histórica. Cada pergunta tem uma coluna legível e uma de
+**JSON original**, preservando tipos, listas, acentos, multiline, zero, falso, null e texto vazio.
+Na coluna JSON, `[Ausente]` indica chave não respondida; `[Não pertence à versão]` indica coluna
+de outra definição. Respostas literais iguais aos marcadores permanecem inequívocas entre aspas
+no JSON. Nunca inclui plano, consentimento, tracking, pontuação, tokens, links ou storage keys.
+
+Política conservadora: mesma chave, mesmo formulário e definição integral da pergunta idêntica
+(rótulo, tipo, opções, condições e demais propriedades) reutilizam a coluna. Adicionar uma
+pergunta não duplica as inalteradas. Qualquer alteração da definição cria outra coluna, sem
+adivinhar equivalência semântica. Cabeçalho desambigua formulário/chave/rótulo/versões/hash;
+o dicionário XLSX registra definição e versões. Sem histórico, usa chave e versão próprias,
+sem recorrer ao cadastro ou à definição atuais.
+
+CSV: UTF-8 com BOM, delimitador `;`, campos entre aspas e CRLF, com multiline preservado.
+Um apóstrofo neutraliza prefixos `=`, `+`, `-`, `@`, inclusive depois de espaços/controles,
+e números com zeros iniciais. Só o arquivo muda; JSON original conserva o valor exato.
+Importadores CSV têm inferências distintas: prefira XLSX para garantia de células textuais.
+
+XLSX: todas as células são texto, sem fórmulas ou hyperlinks automáticos; cabeçalho destacado,
+autofiltro, primeira linha congelada, wrap e larguras controladas. Abas Respostas, Dicionário e
+Metadados. Todas as abas são verificadas antes da escrita: máximo de 32.767 unidades UTF-16
+por célula (excesso orienta CSV/divisão), 1.048.576 linhas e 16.384 colunas, além dos limites
+operacionais menores. Nada é truncado pela biblioteca. Datas ficam em texto com fuso.
+
+MIME `text/csv; charset=utf-8` ou
+`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, nomes fixos seguros
+`respostas.csv`/`respostas.xlsx`, `Content-Disposition: attachment`, `no-store` e `nosniff`.
+O detalhe acrescenta `lead_data.answer_groups`, etapas históricas e opções em `parts` para
+listas, sem quebrar heurísticamente rótulos contendo ponto e vírgula. `answer_rows` permanece.

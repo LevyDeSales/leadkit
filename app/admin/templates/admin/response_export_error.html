@@ -1,0 +1,6 @@
+{% extends "admin/layout.html" %}
+{% set section = "responses" %}
+{% block title %}Não foi possível baixar respostas{% endblock %}
+{% block content %}
+<section class="box" role="alert"><h1>Não foi possível baixar as respostas</h1><p>{{ message }}</p><p>Nenhum arquivo parcial foi entregue.</p><a class="btn" href="{{ back_url }}">Voltar às respostas e ajustar seleção</a></section>
+{% endblock %}
