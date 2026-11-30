@@ -165,6 +165,30 @@ def _project(row, specs, *, detail=False):
         }
         if detail:
             item["lead_data"].update(answers=answers, answer_rows=answer_rows(spec, answers))
+            rows_by_name = {row["name"]: row for row in item["lead_data"]["answer_rows"]}
+            groups = []
+            for step in spec.screen.steps if spec and spec.screen else ():
+                group_rows = []
+                for question in step.questions:
+                    if question.name not in rows_by_name:
+                        continue
+                    presented = dict(rows_by_name.pop(question.name))
+                    raw = answers.get(question.name)
+                    if isinstance(raw, list):
+                        labels = {option.value: option.label for option in question.options}
+                        presented["parts"] = [
+                            str(labels.get(value, value))
+                            if isinstance(value, str)
+                            else json.dumps(value, ensure_ascii=False)
+                            for value in raw
+                        ]
+                    group_rows.append(presented)
+                groups.append({"title": step.title, "rows": group_rows})
+            if rows_by_name:
+                groups.append(
+                    {"title": "Outras respostas preservadas", "rows": list(rows_by_name.values())}
+                )
+            item["lead_data"]["answer_groups"] = groups
     return item
 
 
@@ -337,3 +361,64 @@ def detail(session, submission_id: UUID, *, with_lead=False):
     statement, _ = _statement(ResponseSelection(), with_lead)
     row = session.execute(statement.where(Submission.id == submission_id)).one_or_none()
     return _project(row._mapping, {}, detail=True) if row else None
+
+
+def export_rows(session, selection: ResponseSelection, *, submission_id=None, maximum=10000):
+    """Uma instrução e snapshot para o conjunto inteiro, limitado antes da projeção."""
+    statement, name = _statement(selection, True)
+    if submission_id is not None:
+        statement = statement.where(Submission.id == submission_id)
+    ascending = selection.order in ("oldest", "name_asc")
+    columns = ([name] if selection.order.startswith("name_") else []) + [
+        Submission.created_at,
+        Submission.id,
+    ]
+    statement = statement.order_by(*[c.asc() if ascending else c.desc() for c in columns])
+    bounded = statement.limit(maximum + 1).cte("bounded_export")
+    size = sa.func.octet_length(sa.cast(bounded.c.answers, sa.Text)) + sa.func.coalesce(
+        sa.func.octet_length(sa.cast(bounded.c.definition, sa.Text)), 0
+    )
+    summary = (
+        sa.select(
+            sa.func.count().label("total"), sa.func.coalesce(sa.func.sum(size), 0).label("bytes")
+        )
+        .select_from(bounded)
+        .cte("export_budget")
+    )
+    ascending = selection.order in ("oldest", "name_asc")
+    ordered = ([bounded.c.sort_name] if selection.order.startswith("name_") else []) + [
+        bounded.c.created_at,
+        bounded.c.submission_id,
+    ]
+    result = (
+        session.execute(
+            sa.select(summary.c.total, summary.c.bytes, *bounded.c)
+            .select_from(
+                summary.outerjoin(
+                    bounded,
+                    sa.and_(summary.c.total <= maximum, summary.c.bytes <= 32 * 1024 * 1024),
+                )
+            )
+            .order_by(*[column.asc() if ascending else column.desc() for column in ordered])
+        )
+        .mappings()
+        .all()
+    )
+    if result[0]["total"] > maximum:
+        raise ApiError(
+            "validation_failed",
+            f"A seleção excede {maximum} envios. Reduza o período ou divida os filtros.",
+        )
+    if result[0]["bytes"] > 32 * 1024 * 1024:
+        raise ApiError(
+            "validation_failed",
+            "O volume de respostas e definições excede 32 MiB. Divida por período ou formulário.",
+        )
+    rows = [
+        {column.key: row[column.key] for column in bounded.c}
+        for row in result
+        if row["submission_id"] is not None
+    ]
+    if submission_id is not None and not rows:
+        raise ApiError("not_found", "Submissão não encontrada.")
+    return rows

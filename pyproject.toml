@@ -33,6 +33,7 @@ dependencies = [
   "cryptography>=42",
   "regex>=2025.9",
   "jsonpatch>=1.33,<2",
+  "xlsxwriter>=3.2,<4",
 ]
 
 [project.optional-dependencies]
@@ -41,6 +42,7 @@ dev = [
   "pytest-xdist>=3.6",
   "ruff>=0.5",
   "moto[s3]>=5",
+  "openpyxl>=3.1,<4",
 ]
 # O SDK do MCP de admin (`python -m app.admin_mcp`). Fica fora das dependências do app de propósito: o
 # `uv sync` da imagem não instala extras, então o servidor da API não carrega o SDK; quem roda o MCP

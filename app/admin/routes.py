@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from urllib.parse import quote, urlencode, urlsplit
 
+import sqlalchemy as sa
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -347,6 +348,120 @@ def logout(request: Request) -> Response:
     return response
 
 
+def _response_params(request):
+    """A tela aceita datas locais de Brasília; o serviço conserva instantes com fuso."""
+    from datetime import datetime
+
+    from app.admin.localtime import LOCAL_TZ
+
+    params = {k: v for k, v in request.query_params.items() if v != ""}
+    for key in ("received_from", "received_until"):
+        value = params.pop(key + "_local", None)
+        if value:
+            try:
+                parsed = datetime.fromisoformat(value)
+                params[key] = (
+                    parsed if parsed.tzinfo else parsed.replace(tzinfo=LOCAL_TZ)
+                ).isoformat()
+            except ValueError:
+                params[key] = value
+    return params
+
+
+def _response_local_dates(params):
+    """Conserva precisão e campos válidos mesmo quando outro filtro é recusado."""
+    from app.admin.localtime import LOCAL_TZ
+
+    dates = {}
+    for key in ("received_from", "received_until"):
+        raw = params.get(key, "")
+        try:
+            value = datetime.fromisoformat(raw)
+            # Controles nativos descartam frações de segundo em alguns motores.
+            # O modo avançado submete o instante canônico visível, com seu fuso original.
+            advanced = not value.tzinfo or value.microsecond != 0
+            dates[key] = {
+                "advanced": advanced,
+                "value": raw
+                if advanced
+                else value.astimezone(LOCAL_TZ).replace(tzinfo=None).isoformat(),
+            }
+        except ValueError:
+            dates[key] = {"advanced": bool(raw), "value": raw}
+    return dates
+
+
+@protected.get("/responses/export")
+def response_export_page(request: Request) -> Response:
+    from pydantic import ValidationError
+
+    from app.admin.api.errors import ApiError
+    from app.admin.api.submissions import ExportQuery
+    from app.admin.queries.responses import ResponseSelection
+    from app.admin.response_exports import download
+
+    try:
+        query = ExportQuery.model_validate(_response_params(request))
+        with get_deps().sessions() as session:
+            return download(session, ResponseSelection(**query.model_dump()), format=query.format)
+    except (ValidationError, ApiError) as exc:
+        return _page(
+            request,
+            "admin/response_export_error.html",
+            {
+                "message": exc.detail
+                if isinstance(exc, ApiError)
+                else "Confira os filtros e tente novamente.",
+                "back_url": "/admin/responses?"
+                + urlencode(
+                    {
+                        k: v
+                        for k, v in _response_params(request).items()
+                        if k not in ("format", "cursor")
+                    }
+                ),
+            },
+            status_code=422,
+        )
+
+
+@protected.get("/responses/{submission_id}/export")
+def response_single_export_page(
+    submission_id: uuid.UUID, request: Request, format: str = "csv"
+) -> Response:
+    from app.admin.api.errors import ApiError
+    from app.admin.queries.responses import ResponseSelection
+    from app.admin.response_exports import download
+
+    try:
+        with get_deps().sessions() as session:
+            return download(
+                session, ResponseSelection(), format=format, submission_id=submission_id
+            )
+    except ApiError as exc:
+        return _page(
+            request,
+            "admin/response_export_error.html",
+            {
+                "message": exc.detail,
+                "back_url": (
+                    "/admin/responses?"
+                    if exc.code == "not_found"
+                    else f"/admin/responses/{submission_id}?"
+                )
+                + urlencode(
+                    {
+                        k: v
+                        for k, v in _response_params(request).items()
+                        if k in ResponseSelection.model_fields
+                        or (exc.code != "not_found" and k in ("cursor", "limit"))
+                    }
+                ),
+            },
+            status_code=422 if exc.code != "not_found" else 404,
+        )
+
+
 @protected.get("/responses")
 def responses_page(request: Request, form: str = "") -> Response:
     """Central unificada; sessão administrativa autoriza a leitura interna."""
@@ -356,7 +471,18 @@ def responses_page(request: Request, form: str = "") -> Response:
     from app.admin.api.submissions import SubmissionQuery
     from app.admin.queries import responses
 
-    params = {k: v for k, v in request.query_params.items() if v != ""}
+    params = _response_params(request)
+    from app.models import Form, Submission
+
+    with get_deps().sessions() as session:
+        form_options = list(session.execute(sa.select(Form.slug, Form.title).order_by(Form.title)))
+        version_options = list(
+            session.execute(
+                sa.select(Submission.form_slug, Submission.form_version_number)
+                .distinct()
+                .order_by(Submission.form_slug, Submission.form_version_number)
+            )
+        )
     error = None
     error_field = "form"
     title = None
@@ -384,6 +510,8 @@ def responses_page(request: Request, form: str = "") -> Response:
     if result["next_cursor"]:
         next_url = "/admin/responses?" + urlencode({**params, "cursor": result["next_cursor"]})
     list_query = urlencode(params)
+    for item in result["items"]:
+        item["received_text"] = views.moment(item["created_at"]).text + " (Brasília)"
     return _page(
         request,
         "admin/responses.html",
@@ -397,6 +525,14 @@ def responses_page(request: Request, form: str = "") -> Response:
             "error_field": error_field,
             "next_url": next_url,
             "list_query": list_query,
+            "export_query": urlencode(
+                {k: v for k, v in params.items() if k in responses.ResponseSelection.model_fields}
+            ),
+            "restart_url": "/admin/responses?"
+            + urlencode({k: v for k, v in params.items() if k != "cursor"}),
+            "form_options": form_options,
+            "version_options": version_options,
+            "local_dates": _response_local_dates(params),
             "detail": None,
             "form": form,
             "form_title": title,
@@ -416,6 +552,7 @@ def response_detail_page(submission_id: uuid.UUID, request: Request) -> Response
         detail = responses.detail(session, submission_id, with_lead=True)
     if detail is None:
         return _error(request, 404, "Submissão não encontrada.")
+    detail["received_text"] = views.moment(detail["created_at"]).text + " (Brasília)"
     return _page(
         request,
         "admin/responses.html",

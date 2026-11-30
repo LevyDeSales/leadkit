@@ -162,6 +162,8 @@ _JOURNEY_EVENT_STATE = (
     "meeting_event_id",
 )
 LEAD_STATE: dict[str, frozenset[str]] = {
+    "export_submissions": frozenset(),
+    "export_submission": frozenset(),
     "list_submissions": frozenset(
         {
             "items",

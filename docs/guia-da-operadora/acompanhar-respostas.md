@@ -6,7 +6,7 @@
 
 **Onde entrar:** “Respostas” (`/admin/responses`). A central reúne envios com e sem PDF, uma linha por envio, com nome/e-mail históricos, referência, versão, recebimento com fuso, finalidade e situação. Reprocessamentos permanecem no mesmo envio; duas respostas da mesma participante continuam distintas.
 
-Na lista de “Formulários”, a coluna “Respostas” abre a central para aquele formulário. Combine formulário, número da versão, período, finalidade e situação; busque por nome, e-mail ou referência histórica. O período usa data e hora ISO 8601 com fuso, como `2026-11-01T00:00:00-03:00`: inclui o início e exclui o fim. Escolha mais recentes, mais antigas, nome A–Z ou Z–A e clique em “Filtrar respostas”. O contador considera todos os resultados; “Próxima página” conserva a consulta. Novos envios recebidos durante a paginação aparecem numa nova consulta.
+Na lista de “Formulários”, a coluna “Respostas” abre a central para aquele formulário. Combine formulário, número da versão, período, finalidade e situação; busque por nome, e-mail ou referência histórica. O período usa os campos de data e hora de Brasília: inclui o início e exclui o fim. Escolha mais recentes, mais antigas, nome A–Z ou Z–A e clique em “Filtrar respostas”. O contador considera todos os resultados; “Próxima página” conserva a consulta. Novos envios recebidos durante a paginação aparecem numa nova consulta.
 
 Abra o nome na linha para ler identidade e respostas originais com os textos da versão respondida. “Voltar à lista de respostas” conserva filtros e ordem. Se não houver resultados, ajuste ou limpe os filtros. Dados ausentes do histórico são indicados, sem substituição pelo cadastro atual. Os links “Com PDF” e “Somente respostas”, em “Históricos operacionais”, preservam acesso às telas anteriores para acompanhar tentativas, PDFs e entregas. Um mesmo formulário pode ter histórico das duas finalidades.
 
@@ -21,6 +21,45 @@ Em “Com PDF”, na lista de pedidos (`/admin`), use “Buscar” por nome, e-m
 **Resultado:** você encontra o envio e sua versão, sem alterar o conteúdo respondido. No detalhe, “Jornada” abre os fatos locais e as declarações externas.
 
 **Se não encontrar:** limpe filtros, confira a finalidade e o ambiente. Os registros podem ter saído pela retenção. Contagens e ausência de linhas não comprovam que ninguém respondeu no passado.
+
+## Baixar respostas em CSV ou Excel
+
+Na central, escolha o formulário pelo título e informe datas/horários de Brasília (início
+inclusivo e fim exclusivo). Clique em “Filtrar respostas” para aplicar os critérios antes
+de baixar. Períodos com frações de segundo usam campos “ISO com fuso (precisão avançada)”:
+o texto completo, como `2026-11-30T12:00:00.123456Z`, conserva a precisão e o fuso indicado.
+Você pode editar esse texto; informe sempre Z ou um deslocamento como -03:00. Reaplicar filtros
+não arredonda esses limites. “Reabrir com estes filtros” recupera uma página vencida sem limpar os critérios.
+No detalhe, as perguntas seguem etapas históricas; “Localizar neste envio” informa a quantidade
+encontrada e Escape limpa a busca. Sem JavaScript, todas as perguntas continuam abertas.
+
+Na lista, “Baixar CSV” e “Baixar Excel” incluem **todos os envios dos filtros aplicados**, inclusive
+as outras páginas, na ordem escolhida. No detalhe, baixam **somente aquele envio completo**;
+a busca dentro do envio não reduz o arquivo. Voltar à lista conserva filtros, ordem e página.
+Os arquivos são separados do PDF do plano; baixar não gera plano nem envia integrações.
+
+Prefira Excel (.xlsx) para leitura: cabeçalhos, filtros, primeira linha congelada, respostas com
+quebra de texto, dicionário e metadados. Todas as células são texto, preservando zeros iniciais
+sem executar fórmulas ou abrir links automáticos. CSV usa UTF-8 com BOM e ponto e vírgula;
+possíveis fórmulas e números com zeros iniciais recebem um apóstrofo de proteção somente no arquivo.
+
+Uma linha representa um envio. No Excel, a aba **Respostas** prioriza perguntas completas e respostas,
+com finalidade e situação por extenso. **Dados originais** conserva códigos e JSON, incluindo tipos,
+listas, vazio, zero e falso. A referência do envio liga a mesma linha nas duas abas. P001, P002 etc.
+ligam cada pergunta ao **Dicionário**, com chave, versões e definição histórica; essas referências
+valem dentro do arquivo. **Metadados** registra seleção e quantidade efetiva. No CSV, todos os campos
+legíveis vêm primeiro e os códigos/JSONs originais ficam ao final, com referências equivalentes. `[Ausente]` no JSON significa chave não respondida;
+`[Não pertence à versão]` indica coluna de outra definição histórica. Perguntas alteradas ganham
+colunas distintas; as idênticas reutilizam colunas. Não inclui plano, consentimentos ou links.
+
+Limites: 10.000 envios, 2.000 colunas, 500.000 células e 32 MiB de conteúdo/arquivo; definições históricas também
+contam no limite de leitura. Divida por período, formulário ou versão. Excel recusa células acima
+de 32.767 caracteres ou cabeçalhos que excedem a altura máxima legível: use CSV para conservar
+textos extensos. Alturas se adaptam ao conteúdo; respostas excepcionalmente extensas podem
+exigir abrir a célula no seu aplicativo, sem perda do conteúdo. A recusa não entrega arquivo parcial
+e oferece volta com contexto. Se o envio já foi excluído pela retenção, a volta abre a central
+com os filtros e a ordem conservados, sem tentar recriar as respostas. O contador da tela não congela a seleção: o arquivo reflete os envios
+disponíveis na exportação. Guarde os arquivos conforme a política de dados da sua operação.
 
 ## Acompanhar o envio das respostas às integrações
 
