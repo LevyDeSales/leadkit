@@ -85,6 +85,57 @@ def test_center_ui_lists_and_reads_without_losing_selection(deps):
     assert 'href="#response-received_from"' in invalid.text
 
 
+def test_invalid_version_error_targets_and_describes_the_preserved_field(deps):
+    import re
+
+    client = api_client(deps)
+    assert login(client).status_code == 303
+    page = client.get("/admin/responses?form_version=0")
+    assert page.status_code == 422
+    target = re.search(r'href="#([^"]+)">Revisar filtro', page.text)[1]
+    field = re.search(r'<input[^>]+name="form_version"[^>]*>', page.text)[0]
+    assert f'id="{target}"' in field
+    assert f'for="{target}"' in page.text
+    assert 'value="0"' in field
+    assert 'aria-invalid="true"' in field
+    assert 'aria-describedby="response-filter-error"' in field
+
+
+@pytest.mark.parametrize(
+    "name,query",
+    [
+        ("ZÉLIA", "zélia"),
+        ("zélia", "ZÉLIA"),
+        ("ÂNGELA ÇÃO", "ângela ção"),
+        ("ângela ção", "ÂNGELA ÇÃO"),
+    ],
+)
+def test_accented_case_search_and_order_are_consistent(deps, name, query):
+    from test_admin import new_lead_job
+
+    wanted = new_lead_job(deps, name, "accent@example.test")
+    first = new_lead_job(deps, "ANA", "ana@example.test")
+    mirror = new_lead_job(deps, query, "mirror@example.test")
+    client = api_client(deps)
+    result = client.get("/admin/api/v1/submissions", params={"include_lead_data": True, "q": query})
+    assert result.status_code == 200
+    assert {row["submission_id"] for row in result.json()["items"]} == {
+        str(wanted.submission_id),
+        str(mirror.submission_id),
+    }
+    # Caixa equivalente deve empatar e usar recebimento, em vez dos bytes da maiúscula.
+    for order, expected in (
+        ("name_asc", [first, wanted, mirror]),
+        ("name_desc", [mirror, wanted, first]),
+    ):
+        page = client.get(
+            "/admin/api/v1/submissions", params={"include_lead_data": True, "order": order}
+        )
+        assert [row["submission_id"] for row in page.json()["items"]] == [
+            str(job.submission_id) for job in expected
+        ]
+
+
 @pytest.mark.parametrize("order", ["newest", "oldest", "name_asc", "name_desc"])
 def test_center_cursor_has_stable_ties_and_excludes_concurrent_arrivals(deps, order):
     from datetime import UTC, datetime

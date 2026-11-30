@@ -376,6 +376,8 @@ def responses_page(request: Request, form: str = "") -> Response:
         if isinstance(exc, ValidationError):
             location = exc.errors()[0]["loc"]
             error_field = str(location[0]) if location else "received_from"
+        else:
+            error = exc.detail
         if error_field not in responses.ResponseSelection.model_fields:
             error_field = "form"
     next_url = None

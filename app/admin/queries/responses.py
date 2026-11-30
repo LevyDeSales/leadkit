@@ -11,6 +11,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 
 from app.admin.api.errors import ApiError
 from app.admin.capture_reading import answer_rows
@@ -46,6 +47,17 @@ def _invalid():
     )
 
 
+def _identity_key(value):
+    """Caixa latina pt-BR explícita; coluna e busca usam a mesma expressão no banco."""
+    return sa.func.lower(
+        sa.func.translate(
+            value,
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ",
+            "abcdefghijklmnopqrstuvwxyzáàâãäéèêëíìîïóòôõöúùûüç",
+        )
+    )
+
+
 def _statement(selection, with_lead):
     definition = FormVersion.definition
     generation = sa.case(
@@ -58,7 +70,7 @@ def _statement(selection, with_lead):
         else_="unknown",
     )
     name = sa.func.coalesce(
-        sa.func.lower(
+        _identity_key(
             sa.func.jsonb_extract_path_text(
                 Submission.answers, definition["identity"]["name"].astext
             )
@@ -108,10 +120,12 @@ def _statement(selection, with_lead):
         email = sa.func.jsonb_extract_path_text(
             Submission.answers, definition["identity"]["email"].astext
         )
+        escaped = selection.q.replace("/", "//").replace("%", "/%").replace("_", "/_")
+        pattern = _identity_key("%" + escaped + "%")
         statement = statement.where(
             sa.or_(
-                name.contains(selection.q.lower(), autoescape=True),
-                sa.func.lower(email).contains(selection.q.lower(), autoescape=True),
+                name.like(pattern, escape="/"),
+                _identity_key(email).like(pattern, escape="/"),
                 sa.cast(Submission.id, sa.Text) == selection.q,
                 Job.public_id == selection.q,
             )
@@ -120,7 +134,7 @@ def _statement(selection, with_lead):
 
 
 def _project(row, specs, *, detail=False):
-    item = dict(row._mapping)
+    item = dict(row)
     item.pop("sort_name", None)
     answers = item.pop("answers", None)
     definition = item.pop("definition", None)
@@ -169,6 +183,7 @@ def listing(session, selection: ResponseSelection, *, with_lead=False, limit=50,
     ).hexdigest()
     anchor = datetime.now(UTC)
     after = None
+    expected_membership = None
     if cursor:
         try:
             saved = json.loads(base64.b64decode(cursor.encode(), altchars=b"-_", validate=True))
@@ -178,6 +193,9 @@ def listing(session, selection: ResponseSelection, *, with_lead=False, limit=50,
                 raise ValueError
             anchor = datetime.fromisoformat(saved["anchor"])
             after = saved["after"]
+            expected_membership = saved["membership"]
+            if not isinstance(expected_membership, str) or len(expected_membership) != 64:
+                raise ValueError
             if not isinstance(after, list) or not all(isinstance(value, str) for value in after):
                 raise ValueError
             UUID(after[-1])
@@ -185,15 +203,40 @@ def listing(session, selection: ResponseSelection, *, with_lead=False, limit=50,
                 raise ValueError
         except (ValueError, TypeError, KeyError, IndexError, binascii.Error, UnicodeError):
             raise _invalid() from None
-    statement = statement.where(Submission.created_at <= anchor)
-    total = session.scalar(sa.select(sa.func.count()).select_from(statement.subquery()))
+    selection_columns = [
+        column
+        for column in statement.selected_columns
+        if column.key not in ("answers", "definition")
+    ]
+    selected = (
+        statement.with_only_columns(*selection_columns)
+        .where(Submission.created_at <= anchor)
+        .cte("response_selection")
+    )
+    # A assinatura descreve pertença, não conteúdo pessoal. O mesmo comando SQL observa
+    # contagem, assinatura, âncora e itens sob um único snapshot, inclusive em READ COMMITTED.
+    ids = sa.func.string_agg(
+        sa.cast(selected.c.submission_id, sa.Text),
+        aggregate_order_by(sa.literal(","), selected.c.submission_id),
+    )
+    membership = sa.func.encode(
+        sa.func.sha256(sa.func.convert_to(sa.func.coalesce(ids, ""), "UTF8")), "hex"
+    )
+    summary = (
+        sa.select(sa.func.count().label("_total"), membership.label("_membership"))
+        .select_from(selected)
+        .cte("response_summary")
+    )
     by_name = selection.order.startswith("name_")
     ascending = selection.order in ("oldest", "name_asc")
+    statement = sa.select(selected)
+    name = selected.c.sort_name if by_name else None
     key = (
-        sa.tuple_(name, Submission.created_at, Submission.id)
+        sa.tuple_(name, selected.c.created_at, selected.c.submission_id)
         if by_name
-        else sa.tuple_(Submission.created_at, Submission.id)
+        else sa.tuple_(selected.c.created_at, selected.c.submission_id)
     )
+    reference_found = sa.true()
     if after:
         try:
             values = (
@@ -204,32 +247,81 @@ def listing(session, selection: ResponseSelection, *, with_lead=False, limit=50,
                 raise ValueError
         except (ValueError, TypeError, IndexError):
             raise _invalid() from None
+        reference = sa.and_(
+            selected.c.submission_id == values[-1], selected.c.created_at == values[-2]
+        )
+        reference_found = sa.select(selected.c.submission_id).where(reference).exists()
         if by_name:
-            # O cursor conserva só a referência, nunca o nome nem um tamanho ligado à PII.
-            reference, reference_name = _statement(ResponseSelection(), True)
-            previous = session.execute(
-                reference.with_only_columns(reference_name).where(
-                    Submission.id == values[-1], Submission.created_at == values[-2]
-                )
-            ).one_or_none()
-            if previous is None:
-                raise _invalid()
-            values = (previous[0], *values)
-        statement = statement.where(key > values if ascending else key < values)
-    columns = ([name] if by_name else []) + [Submission.created_at, Submission.id]
-    rows = session.execute(
-        statement.order_by(*[c.asc() if ascending else c.desc() for c in columns]).limit(limit + 1)
+            previous_name = sa.select(selected.c.sort_name).where(reference).scalar_subquery()
+            values = (previous_name, *values)
+        after_key = sa.tuple_(*values)
+        statement = statement.where(key > after_key if ascending else key < after_key)
+    order_names = (["sort_name"] if by_name else []) + ["created_at", "submission_id"]
+    page = (
+        statement.order_by(
+            *[
+                selected.c[field].asc() if ascending else selected.c[field].desc()
+                for field in order_names
+            ]
+        )
+        .limit(limit + 1)
+        .subquery("response_page")
+    )
+    output_columns = [*page.c]
+    source = summary.outerjoin(page, sa.true())
+    if with_lead:
+        # Somente os envios da página carregam respostas e definição completa.
+        source = (
+            source.outerjoin(Submission, Submission.id == page.c.submission_id)
+            .outerjoin(Form, Form.slug == page.c.form_slug)
+            .outerjoin(
+                FormVersion,
+                sa.and_(
+                    FormVersion.form_id == Form.id, FormVersion.number == page.c.form_version_number
+                ),
+            )
+        )
+        output_columns.extend([Submission.answers, FormVersion.definition])
+    result = session.execute(
+        sa.select(
+            summary.c._total,
+            summary.c._membership,
+            reference_found.label("_reference_found"),
+            *output_columns,
+        )
+        .select_from(source)
+        .order_by(
+            *[page.c[field].asc() if ascending else page.c[field].desc() for field in order_names]
+        )
     ).all()
+    total, current_membership = result[0]._total, result[0]._membership
+    if expected_membership is not None and expected_membership != current_membership:
+        raise ApiError(
+            "validation_failed",
+            "A seleção mudou durante a paginação. Reabra a consulta para ler todos os envios.",
+        )
+    if not result[0]._reference_found:
+        raise _invalid()
+    rows = [
+        {column.key: row._mapping[column.key] for column in output_columns}
+        for row in result
+        if row.submission_id is not None
+    ]
     next_cursor = None
     if len(rows) > limit:
         last = rows[limit - 1]
         values = [
-            last.created_at.isoformat(),
-            str(last.submission_id),
+            last["created_at"].isoformat(),
+            str(last["submission_id"]),
         ]
         next_cursor = base64.urlsafe_b64encode(
             json.dumps(
-                {"selection": fingerprint, "anchor": anchor.isoformat(), "after": values}
+                {
+                    "selection": fingerprint,
+                    "anchor": anchor.isoformat(),
+                    "after": values,
+                    "membership": current_membership,
+                }
             ).encode()
         ).decode()
     specs = {}
@@ -244,4 +336,4 @@ def detail(session, submission_id: UUID, *, with_lead=False):
     """Respostas originais separadas de estado; nunca lê plano, segredo ou cadastro atual."""
     statement, _ = _statement(ResponseSelection(), with_lead)
     row = session.execute(statement.where(Submission.id == submission_id)).one_or_none()
-    return _project(row, {}, detail=True) if row else None
+    return _project(row._mapping, {}, detail=True) if row else None

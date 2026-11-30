@@ -83,7 +83,7 @@ class SubmissionQuery(responses.ResponseSelection):
     role="leitura",
     lead_data=True,
     summary="Consultar central de respostas",
-    description="Uma linha por submissão, com ou sem PDF. Período inclusivo no início e exclusivo no fim, com fuso obrigatório. Busca por identidade histórica ou referência e ordem por nome exigem total e include_lead_data=true. Cursor ligado a filtros e ordem; novas submissões posteriores ao início da paginação ficam para uma nova consulta. Não gera nem entrega dados a serviços externos.",
+    description="Uma linha por submissão, com ou sem PDF. Período inclusivo no início e exclusivo no fim, com fuso obrigatório. Busca por identidade histórica ou referência e ordem por nome exigem total e include_lead_data=true. Cursor ligado a filtros, ordem e composição da seleção; novas submissões posteriores ao início da paginação ficam para uma nova consulta. Commit tardio ou outra mudança na seleção invalida o cursor com 422 e exige reinício completo. Contagem e itens da página usam a mesma visibilidade transacional. Não gera nem entrega dados a serviços externos.",
     returns="Página de respostas, total filtrado e cursor; sem plano, tokens ou URLs de participante.",
     response_model=SubmissionResponsePage,
     errors={403: LEAD_DATA_403},

@@ -19,7 +19,7 @@ O endpoint anterior `.../{submission_id}/commercial-context` permanece disponív
 | `received_until` | Instante ISO 8601 com fuso, exclusivo; deve suceder o início. |
 | `generation` | `pdf`, `none` ou `unknown` se a versão histórica estiver indisponível. |
 | `status` | `queued`, `running`, `completed`, `failed`, `captured` ou `unknown`. Captura não recebe estado fictício de geração. |
-| `q` | Parte literal do nome/e-mail histórico, sem diferenciar maiúsculas; UUID da submissão ou código do pedido exatos. `%` e `_` são texto literal. Exige dados pessoais autorizados e opt-in. |
+| `q` | Parte literal do nome/e-mail histórico, sem diferenciar caixa latina pt-BR; UUID da submissão ou código do pedido exatos. `%` e `_` são texto literal. Exige dados pessoais autorizados e opt-in. |
 | `order` | `newest` (padrão), `oldest`, `name_asc` ou `name_desc`. Nome usa minúsculas e collation PostgreSQL `C`, com identidade ausente como texto vazio. Desempate por recebimento e UUID na mesma direção. |
 | `limit` | De 1 a 200, padrão 50. |
 | `cursor` | Cursor opaco da página anterior, conservando filtros, ordem e opt-in. |
@@ -57,17 +57,30 @@ limit=50, cursor=None)` devolve o envelope acima; `detail(session, submission_id
 with_lead=False)` devolve o envio ou ausência. As chamadoras conferem o papel antes de ativar
 `with_lead`. O serviço recusa busca e ordem por identidade sem essa projeção autorizada.
 
-A paginação usa chave de ordenação, nunca offset. O cursor liga filtros/ordem/opt-in e o instante
-inicial da consulta; envios recebidos depois desse instante aparecem numa nova consulta.
-Exclusões por retenção e alterações do estado de processamento podem mudar uma seleção entre
-páginas: a consulta não bloqueia retenção nem promete um snapshot de exportação durável.
-O cursor não copia nomes ou respostas. Na ordem por nome, a próxima página resolve a chave
-histórica pela referência da última submissão; se a retenção já a excluiu, retorna 422 e pede uma
-nova consulta. O serviço usa duas consultas por página (contagem e seleção com joins históricos)
-e uma consulta adicional por página seguinte ordenada por nome, sem buscar cadastro ou fazer
-uma consulta adicional por submissão. Definições são compiladas uma vez por versão em cada
-página autorizada.
+A paginação usa chave de ordenação, nunca offset. Um único comando SQL produz contagem,
+assinatura da seleção, resolução da âncora e itens sob a mesma visibilidade transacional da página.
+O cursor liga filtros/ordem/opt-in, instante inicial e SHA-256 dos UUIDs ordenados da seleção.
+Não copia nomes nem respostas. Envios iniciados depois do instante inicial aparecem numa nova
+consulta. Se um envio inserido antes desse instante confirmar sua transação depois da primeira
+página, a assinatura detecta a mudança: a próxima página retorna **422 `validation_failed`**,
+com orientação explícita para reabrir a consulta. Nenhuma página divergente é entregue.
+
+Exclusões por retenção ou mudanças de estado que alterem a pertença à seleção também invalidam
+o cursor, mesmo se a contagem permanecer igual. A retenção segue livre; cada HTTP encerra sua
+transação, sem persistir sessões de consulta. Não há promessa de snapshot durável de exportação.
+O serviço executa uma consulta por página, sem N+1; a assinatura exige percorrer e ordenar os
+UUIDs de toda a seleção no banco. Respostas e definição completa são carregadas somente para
+os itens da página autorizada. Definições são compiladas uma vez por versão nessa página.
+
+A normalização de busca e nome usa a mesma expressão SQL na coluna e no termo: letras ASCII e
+acentos latinos pt-BR são convertidos explicitamente para minúsculas, preservando os acentos,
+antes do `lower` do PostgreSQL. Isso mantém `ZÉLIA`/`zélia` e as demais letras pt-BR equivalentes
+tanto em `LC_CTYPE=C` quanto em locale UTF-8, sem exigir mudança de configuração. Os demais
+caracteres conservam a conversão disponível no locale do banco; não se trata de remoção de
+acentos nem de collation linguística universal. A comparação final da ordem continua `C`.
 
 Consumidoras que precisem de todos os resultados devem percorrer `next_cursor` até nulo,
-mantendo a seleção; `limit` limita apenas cada página. CSV/XLSX e seus limites operacionais
+mantendo a seleção; `limit` limita apenas cada página. Em invalidação, devem descartar o parcial
+e reiniciar a consulta inteira, sem tratar o parcial como exportação completa. Cursores emitidos
+antes desta correção são recusados com 422 e exigem reinício. CSV/XLSX e seus limites operacionais
 pertencem às issues #86/#87. A navegação ampliada e os agrupamentos de leitura pertencem à #85.

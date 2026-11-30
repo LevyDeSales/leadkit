@@ -22,7 +22,7 @@
 <p id="response-time-help">Período: use data e hora ISO 8601 com fuso, por exemplo 2026-11-01T00:00:00-03:00.</p>
 <form method="get" action="/admin/responses" class="filters" role="search" aria-label="Buscar e filtrar respostas">
 <div class="field"><label for="response-form">Formulário</label><input class="input" id="response-form" name="form" value="{{ query.form or "" }}"></div>
-<div class="field field--tiny"><label for="response-version">Número da versão</label><input class="input" id="response-version" name="form_version" type="number" min="1" value="{{ query.form_version or "" }}"></div>
+<div class="field field--tiny"><label for="response-form_version">Número da versão</label><input class="input" id="response-form_version" name="form_version" type="number" min="1" value="{{ query.form_version if query.form_version is not none else "" }}"{% if error and error_field == "form_version" %} aria-invalid="true" aria-describedby="response-filter-error"{% endif %}></div>
 <div class="field field--wide"><label for="response-q">Nome, e-mail ou referência do envio</label><input class="input" id="response-q" name="q" maxlength="200" value="{{ query.q or "" }}"></div>
 {% for key, label in [("received_from", "Recebido a partir de (inclusive)"), ("received_until", "Recebido antes de (exclusive)")] %}
 <div class="field field--wide"><label for="response-{{ key }}">{{ label }}</label><input class="input" id="response-{{ key }}" name="{{ key }}" value="{{ query[key] or "" }}" placeholder="2026-11-01T00:00:00-03:00" aria-describedby="response-time-help{% if error and error_field == key %} response-filter-error{% endif %}"{% if error and error_field == key %} aria-invalid="true"{% endif %}></div>
