@@ -45,7 +45,7 @@ DEFS_PREFIX = "#/$defs/"
 # O argumento que liga o dado da lead nas operações que o têm, e os que sondam quem é lead (por
 # operação). Sem `GERADOR_MCP_LEAD_DATA=1`, somem da ferramenta.
 LEAD_FLAG = "include_lead_data"
-LEAD_PROBES: Mapping[str, tuple[str, ...]] = {"list_jobs": ("q",)}
+LEAD_PROBES: Mapping[str, tuple[str, ...]] = {"list_jobs": ("q",), "list_submissions": ("q",)}
 
 CONFIRM = "confirm"
 CONFIRM_PREFIX = "confirm_"
@@ -130,6 +130,7 @@ class ToolSpec:
     companions: tuple[str, ...]
     notes: tuple[str, ...] = ()
     fixed: Mapping[str, Fixed] = field(default_factory=dict)
+    lead_data_required: bool = False
 
     @property
     def marked(self) -> bool:
@@ -269,6 +270,8 @@ def select(tools: Iterable[ToolSpec], *, role: str, lead_data: bool) -> list[Too
         if tool.role == "total" and role != "total":
             continue
         if tool.lead_data and not show_lead_data:
+            if tool.lead_data_required:
+                continue
             if LEAD_FLAG not in tool.locations:
                 continue  # a resposta inteira é dado da lead: sem a opção, a ferramenta não existe
             tool = _without_lead_data(tool)
@@ -379,6 +382,7 @@ def _tool(
         destructive=bool(operation.get("x-destructive")),
         external_effect=bool(operation.get("x-external-effect")),
         lead_data=bool(operation.get("x-lead-data")),
+        lead_data_required=bool(operation.get("x-lead-data-required")),
         confirm_unless=confirm_unless,
         input_schema=schema,
         locations=locations,
@@ -542,6 +546,8 @@ def _without_lead_data(tool: ToolSpec) -> ToolSpec:
     schema = copy.deepcopy(dict(tool.input_schema))
     schema["properties"] = {k: v for k, v in schema["properties"].items() if k not in hidden}
     schema["required"] = [name for name in schema["required"] if name not in hidden]
+    if tool.name == "list_submissions":
+        schema["properties"]["order"]["enum"] = ["newest", "oldest"]
     note = (
         "Nota do servidor MCP: os dados da lead estão desligados (`GERADOR_MCP_LEAD_DATA`): "
         f"`{LEAD_FLAG}` fica sempre falso, e a resposta não traz nome, e-mail nem respostas da lead."

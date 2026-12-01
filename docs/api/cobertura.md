@@ -50,9 +50,14 @@ pode ficar `falta`.
 
 ### Navegação HTML
 
+A central de respostas tem consulta compartilhada descrita em [Consulta unificada](respostas.md).
+
 | Rota atual | O que faz | Serviço hoje | Operação da API | `operation_id` | Papel | Marcas | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `GET /admin/responses` | Orienta a operadora para os históricos de pedidos com PDF e respostas sem PDF, preservando o filtro de formulário | `routes.responses_page`; `queries.forms.form_title` só para o título de navegação | — | — | — | — | fora (B) |
+| `GET /admin/responses` | Consulta uma linha por submissão com filtros, ordenação, contador e paginação | `queries.responses.listing` | `GET /submissions` | `list_submissions` | leitura | lead | feita · tests_app/test_response_center.py::test_center_lists_and_reads_historical_submission |
+| `GET /admin/responses/{submission_id}` | Lê identidade, respostas e rótulos da versão respondida separados do processamento | `queries.responses.detail` | `GET /submissions/{submission_id}` | `get_submission` | leitura | lead | feita · tests_app/test_response_center.py::test_center_lists_and_reads_historical_submission |
+| `GET /admin/responses/export` | Baixa seleção completa em CSV/Excel | `response_exports.download` | `GET /submissions/export` | `export_submissions` | total | lead | feita · tests_app/test_response_exports.py::test_exports_include_more_than_two_pages_in_api_order_and_mcp_private_files |
+| `GET /admin/responses/{submission_id}/export` | Baixa respostas de um envio em CSV/Excel | `response_exports.download` | `GET /submissions/{submission_id}/export` | `export_submission` | total | lead | feita · tests_app/test_response_exports.py::test_csv_download_reads_historical_capture_and_requires_opt_in |
 | `GET /admin/advanced` | Agrupa links para ferramentas existentes, sem executar suas operações | `routes.advanced_page` | — | — | — | — | fora (B) |
 
 ### Pedidos
@@ -424,15 +429,13 @@ Ler a auditoria não a grava: só as escritas são auditadas (decisão 2 da revi
 - **(A) Login por senha, sessão e saída** (3 rotas). A API autentica por chave a cada chamada: não há
   sessão, cookie, token CSRF nem bloqueio de login por IP a replicar (a chave errada tem o bloqueio
   próprio, o mesmo mecanismo). Entrar com a senha continua sendo só pelo navegador.
-- **(B) Telas de navegação ou sem dado nem ação** (5 rotas): a tela da importação
+- **(B) Telas de navegação ou sem dado nem ação** (4 rotas): a tela da importação
   (`GET /admin/forms/import`), a de criar um formulário (`GET /admin/forms/new`) e a moldura da prévia da página pública
   (`GET /admin/forms/{slug}/draft/preview`). A primeira e a segunda são formulários vazios (as
   sugestões de título e de endereço da cópia são conveniência de digitação; quem cria pela API manda
   o que quer, e a lista dos formulários de onde copiar é `list_forms`). A terceira é só o `iframe`
-  que aponta para `.../preview/frame`, que tem a operação dele. Os hubs protegidos
-  `GET /admin/responses` e `GET /admin/advanced` são navegação HTML: o primeiro orienta para os
-  históricos já cobertos, preservando o filtro de formulário e consultando só seu título para
-  contexto; o segundo agrupa links para ferramentas existentes. Não acrescentam leitura de
+  que aponta para `.../preview/frame`, que tem a operação dele. O hub protegido
+  `GET /admin/advanced` agrupa links para ferramentas existentes. Não acrescenta leitura de
   respostas nem operação de negócio: as operações dos destinos continuam cobertas pela API e
   pelo MCP, sem operação ou ferramenta nova para os links.
 - **(C) Redesenho do editor** (6 operações dentro de `draft/edit`). `refresh-question`,

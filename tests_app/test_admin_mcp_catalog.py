@@ -127,11 +127,13 @@ def test_a_total_key_registers_all_but_the_lead_pdf_while_the_option_is_off() ->
     found = selected("total")
 
     assert set(found) == operation_ids(DOCUMENT) - {
+        "export_submissions",
+        "export_submission",
         "download_job_pdf",
         "get_job_plan_projection",
         "render_job_participant_preview",
     }
-    assert len(found) == len(OPERATIONS) - 3
+    assert len(found) == len(OPERATIONS) - 5
 
 
 def test_the_lead_data_option_registers_the_lead_pdf_for_a_total_key() -> None:
@@ -212,6 +214,8 @@ def test_every_lead_data_operation_is_either_flagged_or_withheld_without_the_opt
     ferramenta fixa o argumento em falso, ou ela não é registrada."""
     marked = {name for name, (_, _, op) in OPERATIONS.items() if op.get("x-lead-data")}
     assert marked == {
+        "export_submissions",
+        "export_submission",
         "list_jobs",
         "get_job",
         "download_job_pdf",
@@ -221,6 +225,8 @@ def test_every_lead_data_operation_is_either_flagged_or_withheld_without_the_opt
         "get_capture",
         "get_submission_journey",
         "get_submission_commercial_context",
+        "list_submissions",
+        "get_submission",
         "list_submission_journey_events",
     }
 
@@ -231,7 +237,9 @@ def test_every_lead_data_operation_is_either_flagged_or_withheld_without_the_opt
             assert found[name].fixed["include_lead_data"].value is False
         else:
             declared = {p["name"] for p in OPERATIONS[name][2].get("parameters", [])}
-            assert "include_lead_data" not in declared  # a resposta inteira é da lead
+            assert "include_lead_data" not in declared or OPERATIONS[name][2].get(
+                "x-lead-data-required"
+            )  # a resposta inteira é da lead
 
 
 def test_the_probing_arguments_the_server_hides_exist_in_the_contract() -> None:
@@ -383,6 +391,14 @@ def test_the_responses_that_are_not_json_are_the_downloads_and_the_previews() ->
     non_json = {name: tool.returns for name, tool in TOOLS.items() if tool.non_json}
 
     assert non_json == {
+        "export_submission": (
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "text/csv",
+        ),
+        "export_submissions": (
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "text/csv",
+        ),
         "download_job_pdf": ("application/pdf",),
         "download_form_draft_test_pdf": ("application/pdf",),
         "render_form_draft_pdf_preview": ("application/pdf",),

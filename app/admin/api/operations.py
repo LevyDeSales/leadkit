@@ -365,8 +365,14 @@ class OperationRoute(APIRoute):
 
 
 def _query_names(dependant: Dependant) -> set[str]:
-    """Os parâmetros de query de uma rota, os das dependências dela também."""
-    names = {param.alias for param in dependant.query_params}
+    """Inclui os campos dos modelos de query que o FastAPI expande no contrato."""
+    names = set()
+    for param in dependant.query_params:
+        model = param.field_info.annotation
+        if isinstance(model, type) and issubclass(model, BaseModel):
+            names.update(field.alias or name for name, field in model.model_fields.items())
+        else:
+            names.add(param.alias)
     for sub in dependant.dependencies:
         names |= _query_names(sub)
     return names
@@ -453,6 +459,7 @@ class OperationRouter(APIRouter):
         destructive: bool = False,
         external_effect: bool = False,
         lead_data: bool = False,
+        lead_data_required: bool = False,
         heavy: bool = False,
         confirmation_text: str | None = None,
         confirm_unless: str | None = None,
@@ -505,14 +512,18 @@ class OperationRouter(APIRouter):
             if not response_class.media_type:
                 raise ValueError(f"{operation_id}: a classe da resposta não diz o tipo do arquivo")
             # Um arquivo é declarado em binário; uma página (`text/*`), como texto.
-            schema = (
-                {"type": "string"}
-                if response_class.media_type.startswith("text/")
-                else {"type": "string", "format": "binary"}
-            )
             responses[status_code] = {
                 "description": returns,
-                "content": {response_class.media_type: {"schema": schema}},
+                "content": {
+                    media: {
+                        "schema": {"type": "string"}
+                        if media.startswith("text/")
+                        else {"type": "string", "format": "binary"}
+                    }
+                    for media in getattr(
+                        response_class, "media_types", (response_class.media_type,)
+                    )
+                },
             }
             # Para o FastAPI a rota devolve uma `Response` sem tipo: se a rota levasse o tipo do
             # arquivo, ele o poria também nas respostas de erro (que são JSON). O tipo do sucesso é
@@ -529,7 +540,14 @@ class OperationRouter(APIRouter):
             status_code=status_code,
             dependencies=dependencies,
             responses=responses,
-            openapi_extra={"x-lead-data": True} if lead_data else None,
+            openapi_extra=(
+                {
+                    "x-lead-data": True,
+                    **({"x-lead-data-required": True} if lead_data_required else {}),
+                }
+                if lead_data
+                else None
+            ),
             **route_kwargs,
         )
 

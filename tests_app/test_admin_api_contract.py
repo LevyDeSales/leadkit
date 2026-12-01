@@ -162,6 +162,39 @@ _JOURNEY_EVENT_STATE = (
     "meeting_event_id",
 )
 LEAD_STATE: dict[str, frozenset[str]] = {
+    "export_submissions": frozenset(),
+    "export_submission": frozenset(),
+    "list_submissions": frozenset(
+        {
+            "items",
+            "next_cursor",
+            "total",
+            "items.submission_id",
+            "items.form_slug",
+            "items.form_version",
+            "items.form_version_number",
+            "items.created_at",
+            "items.historical_version_available",
+            "items.generation",
+            "items.status",
+            "items.job_public_id",
+            "items.attempt",
+        }
+    ),
+    "get_submission": frozenset(
+        {
+            "submission_id",
+            "form_slug",
+            "form_version",
+            "form_version_number",
+            "created_at",
+            "historical_version_available",
+            "generation",
+            "status",
+            "job_public_id",
+            "attempt",
+        }
+    ),
     "get_submission_commercial_context": frozenset(
         {
             "submission_id",

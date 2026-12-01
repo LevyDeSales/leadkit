@@ -30,6 +30,13 @@ não fazem parte da distribuição pública. As fontes PDF acima são independen
 
 ## Dependências Python
 
+As exportações usam [XlsxWriter 3.3.5](https://xlsxwriter.readthedocs.io/introduction.html)
+(BSD-2-Clause, Python >=3.8), dependência de runtime, com escrita explícita de texto sem fórmulas
+ou hyperlinks. A validação usa openpyxl 3.1.5 (MIT, Python >=3.8) e et-xmlfile 2.0.0 (MIT),
+somente no extra dev, como leitora independente. Metadados e licenças das distribuições foram
+conferidos no ambiente Python 3.11; o lock fixa as versões. A biblioteca limita células a 32.767
+caracteres; o app recusa o excesso antes da escrita para impedir truncamento.
+
 O wheel Leadkit declara dependências; ele não incorpora os wheels de terceiros. A instalação
 obtém suas distribuições, com seus próprios arquivos `LICENSE`, `COPYING`, `NOTICE` e metadados
 em `*.dist-info`. Preserve-os ao redistribuir um ambiente ou imagem. As versões a seguir são
