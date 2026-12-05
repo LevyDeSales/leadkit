@@ -30,7 +30,7 @@
       </div>
       {%- endif %}
 
-      <form class="stepform" method="post" action="/p/{{ spec.slug }}" data-steps data-minutes="{{ screen.minutes }}" data-draft-key="rascunho:{{ spec.slug }}:{{ spec.version }}">
+      <form class="stepform" method="post" action="/p/{{ spec.slug }}" data-steps data-minutes="{{ screen.minutes }}" data-draft-key="rascunho:{{ spec.slug }}:{{ spec.version }}{{ draft_scope|default('') }}">
         <input type="hidden" name="_idem" value="{{ idempotency_key }}">
         <input type="hidden" name="_consent_version" value="{{ spec.consent_text_version }}">
         {%- for key, value in tracking.items() %}
