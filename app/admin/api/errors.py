@@ -85,7 +85,7 @@ MEANING: dict[int, str] = {
         "nos três casos), ou chave vencida (`key_expired`) ou revogada (`key_revoked`). Leva "
         "`WWW-Authenticate: Bearer`."
     ),
-    403: "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`).",
+    403: "A operação exige um papel que a chave não possui (`forbidden_role`).",
     404: "O recurso do caminho não existe (`not_found`).",
     405: "O método não vale neste caminho (`method_not_allowed`); `Allow` lista os que valem.",
     410: "O PDF já foi apagado pela retenção (`gone`).",

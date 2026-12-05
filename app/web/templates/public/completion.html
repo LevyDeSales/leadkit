@@ -1,7 +1,6 @@
 {% extends "public/base.html" %}
 {% block title %}Respostas salvas · {{ spec.title }}{% endblock %}
 {% block scripts %}{% if not preview %}<script src="{{ static_url('js/completion.js') }}" defer></script>{% endif %}{% endblock %}
-{% block body_attrs %}{% if not preview %} data-clear-draft="{{ spec.slug }}"{% endif %}{% endblock %}
 {% block main %}
 <main id="conteudo" class="container">
   <section class="section" aria-labelledby="conclusao-titulo">

@@ -31,7 +31,7 @@ OPENAPI_FILE = "docs/api/openapi.json"
 
 # As marcas da matriz e o nome delas no OpenAPI.
 MARKS = {"destrutiva": "x-destructive", "externo": "x-external-effect", "lead": "x-lead-data"}
-ROLES = ("leitura", "total")
+ROLES = ("leitura", "total", "convite_compra")
 STATUSES = ("falta", "feita", "fora")
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 EDITORS = ("FormEdit", "PlanEdit", "DataEdit", "ScoringEdit")

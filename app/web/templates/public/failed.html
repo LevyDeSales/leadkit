@@ -2,7 +2,6 @@
 {% import "public/_macros.html" as ui %}
 {#- Nunca mostra o erro técnico: só o que a pessoa pode fazer e o código para o atendimento. -#}
 {% block title %}Não conseguimos montar seu plano agora{% endblock %}
-{% block body_attrs %} data-clear-draft="{{ details.slug }}"{% endblock %}
 {% block main %}
 <main id="conteudo" class="container container--narrow page">
   <div class="statusicon statusicon--err">{{ ui.icon("alert-circle") }}</div>

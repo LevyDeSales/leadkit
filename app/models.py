@@ -8,6 +8,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from app.api_roles import API_KEY_ROLES
+
 NAMING = {
     "ix": "ix_%(column_0_label)s",
     "uq": "uq_%(table_name)s_%(column_0_name)s",
@@ -24,9 +26,6 @@ DRAFT_TEST_STATUSES = ("queued", "running", "succeeded", "failed")
 INTEGRATION_KINDS = ("baserow",)  # os tipos de integração de planilha por formulário
 SYNC_STATUSES = ("pending", "succeeded", "failed")
 ASSET_CONTENT_TYPES = ("image/png", "image/jpeg", "image/webp")
-# Do papel de menos poder para o de mais (`app.admin.api.keys.allows` conta com essa ordem): só
-# consulta, ou tudo o que o admin logado faz.
-API_KEY_ROLES = ("leitura", "total")
 
 
 def utcnow() -> datetime:
@@ -71,6 +70,18 @@ class Submission(Base):
     __tablename__ = "submissions"
     __table_args__ = (
         sa.UniqueConstraint("form_slug", "idempotency_key", name="uq_submissions_form_idempotency"),
+        sa.UniqueConstraint(
+            "form_slug",
+            "purchase_account_id",
+            "purchase_order_id",
+            name="uq_submissions_form_purchase",
+        ),
+        sa.CheckConstraint(
+            "(purchase_account_id IS NULL AND purchase_order_id IS NULL) OR "
+            "(purchase_account_id IS NOT NULL AND purchase_order_id IS NOT NULL "
+            "AND purchase_account_id > 0 AND purchase_order_id > 0)",
+            name="purchase_reference",
+        ),
     )
 
     id: Mapped[uuid.UUID] = _pk()
@@ -83,6 +94,8 @@ class Submission(Base):
     # que não informavam explicitamente o número da versão.
     form_version_number: Mapped[int] = mapped_column(sa.Integer, server_default=sa.text("1"))
     idempotency_key: Mapped[str] = mapped_column(sa.String(200))
+    purchase_account_id: Mapped[int | None] = mapped_column(sa.BigInteger)
+    purchase_order_id: Mapped[int | None] = mapped_column(sa.BigInteger)
     answers: Mapped[dict[str, Any]] = mapped_column(JSONB)
     consent: Mapped[dict[str, Any]] = mapped_column(JSONB)
     tracking: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)

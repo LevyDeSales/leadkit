@@ -3,15 +3,16 @@
 import json
 from uuid import uuid4
 
+import psycopg
 import pytest
 import sqlalchemy as sa
 from conftest import legacy_definition, record_webhook
 from test_deployment_contract import evidence
 from test_intake import submit
 
-from app import deployment_contract, jobs, pipeline
+from app import deployment_contract, jobs, pipeline, purchase_invitation
 from app.forms.stored import import_definition
-from app.models import Artifact, DeploymentContract, Job, PlanRelease
+from app.models import Artifact, DeploymentContract, Job, PlanRelease, Submission
 from app.plan_release import ReleasePdfCommand, ReleaseRefused, participant_access, release_pdf
 
 
@@ -91,6 +92,33 @@ def test_release_without_channel_is_a_fact_without_touching_retention(deps, manu
         session.refresh(job)
         assert (job.updated_at, job.expires_at) == before
         assert session.scalar(sa.select(sa.func.count()).select_from(PlanRelease)) == 1
+
+
+def test_linked_pdf_release_notifies_collector_without_a_webhook(deps, manual_pdf, monkeypatch):
+    job_id, artifact_id = manual_pdf
+    monkeypatch.setattr(purchase_invitation, "PILOT_FORM_SLUG", "manual")
+    dsn = (
+        deps.sessions.kw["bind"]
+        .url.set(drivername="postgresql")
+        .render_as_string(hide_password=False)
+    )
+    with psycopg.connect(dsn, autocommit=True) as listener:
+        listener.execute("LISTEN leadkit_ficha_rss")
+        command = command_for(artifact_id)
+        with deps.sessions.begin() as session:
+            job = session.get_one(Job, job_id)
+            public_id = job.public_id
+            submission = session.get_one(Submission, job.submission_id)
+            submission.purchase_account_id = 3
+            submission.purchase_order_id = 814
+            released = release_pdf(session, deps, public_id, actor="teste", command=command)
+            assert released.notification_decision == "no_participant_channel"
+            assert list(listener.notifies(timeout=0.1)) == []
+        assert [x.payload for x in listener.notifies(timeout=1, stop_after=1)] == ["3:814"]
+        with deps.sessions.begin() as session:
+            replay = release_pdf(session, deps, public_id, actor="teste", command=command)
+            assert replay.replay
+        assert list(listener.notifies(timeout=0.1)) == []
 
 
 def test_replay_of_released_attempt_precedes_current_state_and_storage(deps, manual_pdf):

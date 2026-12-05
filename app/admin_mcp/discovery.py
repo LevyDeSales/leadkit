@@ -18,6 +18,7 @@ from app.admin_mcp.catalog import ToolSpec
 from app.admin_mcp.client import ApiClient, ApiUnavailable, InputError, prepare
 from app.admin_mcp.config import Config
 from app.admin_mcp.results import render_error
+from app.api_roles import PURCHASE_INVITATION
 
 logger = logging.getLogger("gerador_mcp")
 
@@ -86,6 +87,8 @@ async def _role(client: ApiClient, me: ToolSpec) -> str:
         role = json.loads(response.content).get("role")
     except (ValueError, AttributeError):
         role = None
+    if role == PURCHASE_INVITATION:
+        raise StartupError("A chave de convite usa exclusivamente a API HTTP.")
     if role not in catalog.ROLES:
         raise StartupError("A API não disse o papel da chave (`role` em /me).")
     return str(role)

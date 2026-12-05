@@ -48,8 +48,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.admin.api import keys
 from app.admin.api.errors import ApiError
 from app.admin.auth import instant
+from app.api_roles import API_KEY_ROLES
 from app.deps import get_deps
-from app.models import API_KEY_ROLES
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +147,7 @@ def ensure_role(key: keys.KeyInfo, role: str, *, what: str = "Esta operação") 
 
 
 def requires(role: str, *, cost: int = 1) -> RoleGate:
-    """O papel mínimo da operação (`leitura` ou `total`). `cost` é o preço da chamada em fichas do
+    """O papel exigido pela operação. `cost` é o preço da chamada em fichas do
     balde (`app.admin.api.limits.HEAVY_COST` para a pesada)."""
     return RoleGate(role, cost)
 

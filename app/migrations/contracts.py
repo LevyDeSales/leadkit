@@ -13867,3 +13867,44 @@ SIGNATURES["0020_draft_test_commands"] = {
     "namespace_object:table:public.draft_test_commands": ["table"],
     "relation:public.draft_test_commands": ["r", "p", "false", "false", "d", "", ""],
 }
+
+SIGNATURES["0021_purchase_reference"] = {
+    **SIGNATURES["0020_draft_test_commands"],
+    "column:public.submissions.purchase_account_id": ["bigint", "false", "", "", "", ""],
+    "column:public.submissions.purchase_order_id": ["bigint", "false", "", "", "", ""],
+    "constraint:public.api_keys.ck_api_keys_role": [
+        (
+            "CHECK (((role)::text = ANY (ARRAY[('leitura'::character varying)::text, "
+            "('total'::character varying)::text, ('convite_compra'::character varying)::text])))"
+        ),
+        "true",
+        "false",
+        "false",
+    ],
+    "constraint:public.submissions.ck_submissions_purchase_reference": [
+        (
+            "CHECK ((((purchase_account_id IS NULL) AND (purchase_order_id IS NULL)) OR "
+            "((purchase_account_id IS NOT NULL) AND (purchase_order_id IS NOT NULL) AND "
+            "(purchase_account_id > 0) AND (purchase_order_id > 0))))"
+        ),
+        "true",
+        "false",
+        "false",
+    ],
+    "constraint:public.submissions.uq_submissions_form_purchase": [
+        "UNIQUE (form_slug, purchase_account_id, purchase_order_id)",
+        "true",
+        "false",
+        "false",
+    ],
+    "index:public.uq_submissions_form_purchase": [
+        (
+            "CREATE UNIQUE INDEX uq_submissions_form_purchase ON "
+            "public.submissions USING btree (form_slug, purchase_account_id, purchase_order_id)"
+        ),
+        "true",
+        "true",
+        "false",
+        "false",
+    ],
+}

@@ -2,7 +2,6 @@
 {% import "public/_macros.html" as ui %}
 {#- A prévia vem do template do formulário (FormSpec.templates), já renderizado. -#}
 {% block title %}Seu plano está pronto{% endblock %}
-{% block body_attrs %} data-clear-draft="{{ details.slug }}"{% endblock %}
 {% block main %}
 <main id="conteudo" class="container page">
   <h1>Seu plano está pronto{% if details.first_name %}, {{ details.first_name }}{% endif %}</h1>

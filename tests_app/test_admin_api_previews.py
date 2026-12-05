@@ -821,7 +821,7 @@ def test_a_total_key_sends_the_template_the_read_key_cannot(
     assert call(writer, operation_id, body=body).status_code == 200
 
 
-def test_the_contract_declares_the_403_of_the_templates_only_where_the_body_is() -> None:
+def test_the_contract_describes_the_authority_for_reading_and_for_inline_templates() -> None:
     document = built_openapi()
     operations = {
         operation["operationId"]: operation
@@ -836,7 +836,7 @@ def test_the_contract_declares_the_403_of_the_templates_only_where_the_body_is()
         )  # o papel da operação segue sendo `leitura`
         assert "total" in operation["responses"]["403"]["description"]
         assert "total" in operation["description"] and "`pdf`" in operation["description"]
-    assert "403" not in operations[PUBLIC_PAGE]["responses"]  # sem corpo, sem template
+    assert "forbidden_role" in operations[PUBLIC_PAGE]["responses"]["403"]["description"]
 
 
 # --- o que se manda para ser lido não custa mais que o tamanho dele -----------------------------

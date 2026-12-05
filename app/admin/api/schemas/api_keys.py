@@ -8,14 +8,12 @@ na resposta de `create_api_key`, e o exemplo dela não tem a forma de uma chave 
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
 from app.admin.api import keys
 from app.admin.api.common import ConfirmedInput, Page
-
-Role = Literal["leitura", "total"]  # os papéis de `app.models.API_KEY_ROLES`
+from app.api_roles import Role
 
 
 def _utc(moment: datetime | None) -> datetime | None:
@@ -36,8 +34,10 @@ class ApiKey(BaseModel):
         examples=["painel-de-vendas"],
     )
     role: Role = Field(
-        description="`leitura` só consulta; `total` faz tudo o que o admin logado faz, inclusive "
-        "criar outras chaves.",
+        description=(
+            "`leitura` consulta. `convite_compra` emite o convite RSS na conta 3. "
+            "`total` faz tudo o que o admin logado faz, inclusive criar outras chaves."
+        ),
     )
     state: keys.State = Field(
         description="`active` vale; `expired` passou da validade; `revoked` foi revogada (a "
@@ -104,7 +104,10 @@ class CreateApiKeyRequest(ConfirmedInput):
         examples=["painel-de-vendas"],
     )
     role: Role = Field(
-        description="`leitura` só consulta; `total` faz tudo o que o admin logado faz.",
+        description=(
+            "`leitura` consulta. `convite_compra` emite o convite RSS na conta 3. "
+            "`total` faz tudo o que o admin logado faz."
+        ),
         examples=["leitura"],
     )
     expires_at: AwareDatetime | None = Field(
