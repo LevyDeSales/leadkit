@@ -15,7 +15,7 @@ o OpenAPI e exigem uma operação ou justificativa para cada rota.
   Brasília): a API precisa da mesma consulta sem o rótulo.
 - **Operação da API:** método e caminho **relativos a `/admin/api/v1`**; `operation_id` em inglês,
   `snake_case`, verbo e recurso.
-- **Papel:** `leitura` ou `total`, o mínimo que a chave precisa. Montar o prompt, pontuar e
+- **Papel:** `leitura`, `total` ou `convite_compra`, o papel exigido pela operação. Montar o prompt, pontuar e
   pré-visualizar não gravam nada e contam como `leitura` (a prévia que compila um template mandado no corpo
   é `total`). **Dado pessoal da lead só sai para
   `total`**: `leitura` vê configuração, contagens e estados (ver "Pedidos", abaixo).
@@ -402,11 +402,19 @@ página delas e estão em ["Chaves de API"](#chaves-de-api).
 
 | `operation_id` | Operação da API | O que faz | Papel | Marcas | Status |
 | --- | --- | --- | --- | --- | --- |
+| `issue_purchase_invitation` | `POST /forms/{slug}/purchase-invitation` | Emite um convite assinado para a ficha do pedido. A chave de convite tem acesso apenas à conta 3 | convite_compra | — | feita · tests_app/test_purchase_invitation.py::test_pilot_invitation_has_a_key_with_only_its_permission |
 | `get_submission_commercial_context` | `GET /submissions/{submission_id}/commercial-context` | Contexto histórico por submissão e formulário esperado; sem capacidade PDF | leitura | lead | feita · tests_app/test_admin_submission_context.py::test_capture_context_has_explicit_absence_and_no_lead_data |
 | `get_current_api_key` | `GET /me` | Quem está chamando: nome da chave, papel e validade; o primeiro teste de uma chave nova | leitura | — | feita · tests_app/test_admin_api_keys_api.py::test_me_says_who_is_calling_without_the_secret |
 | `list_audit_log` | `GET /audit-log` | Lê a auditoria (autor, ação, alvo, detalhes), filtrada por alvo, autor ou ação | leitura | — | feita · tests_app/test_admin_api_audit.py::test_list_audit_log_answers_an_envelope_of_the_newest_entries_first |
 | `get_form_draft_test_command_context` | `GET /forms/{slug}/draft/test-command-context` | Emite identidade de teste e revisão sem persistir nem aprovar; o admin usa o mesmo contexto internamente | leitura | — | feita · tests_app/test_admin_api_draft_tests.py::test_idempotent_command_recovery_and_conflict_without_reconfirmation |
 | `get_form_draft_test_command` | `GET /forms/{slug}/draft/test-commands/{command_id}` | Recupera recibo mínimo da mesma autoridade sem gerar nem reenfileirar | leitura | — | feita · tests_app/test_admin_api_draft_tests.py::test_idempotent_command_recovery_and_conflict_without_reconfirmation |
+
+**Convite da ficha Reforma sem Surto.** A automação que confirma o pagamento chama
+`POST /forms/ficha-reforma-sem-surto/purchase-invitation` com `account_id` e `order_id`
+do pedido no Alltius. Uma chave `convite_compra` pode emitir o convite na conta 3 via HTTP.
+Um link novo para o mesmo pedido aponta para o mesmo vínculo. O LeadKit grava a associação
+quando recebe a resposta válida e mantém a autorização do PDF na política da ficha.
+[Referência #93](https://github.com/LevyDeSales/leadkit/issues/93)
 
 
 **Como a auditoria se lê na API** (fase 8, referência técnica).
