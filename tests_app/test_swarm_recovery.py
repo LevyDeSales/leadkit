@@ -193,7 +193,7 @@ class DockerFixture:
                     raise SystemExit(87)
                 doc = json.loads(input)
                 assert doc["epoch"] == self.state["epoch"]
-                _validate_evidence(doc["evidence"], required=3)
+                _validate_evidence(doc["evidence"], required=self.state["minimum_contract"])
                 self.state.update(
                     phase="verified",
                     attested_at="2026-11-06T00:00:00Z",
@@ -1691,3 +1691,23 @@ def test_engine_identity_and_runtime_guards(unix_engine, tmp_path, fault):
         state["version"]["MinAPIVersion"] = "1.53"
     with pytest.raises(RolloutError):
         EngineUnix(Rollout(tmp_path, CURRENT, "fixture", False))
+
+
+@pytest.mark.parametrize("capability", [3, 4])
+@pytest.mark.parametrize("floor", [3, 4])
+def test_purchase_schema_recovery_requires_current_four_before_begin(
+    docker, recovery_client, capability, floor
+):
+    docker.state["schema"] = "0021_purchase_reference"
+    docker.state["minimum_contract"] = floor
+    docker.capability = capability
+    if capability == 3 or floor == 3:
+        with pytest.raises(RolloutError):
+            recovery_client()
+        assert not docker.updates
+        assert docker.state["phase"] == "verified"
+    else:
+        recovery_client()
+        assert len(docker.updates) == 2
+        assert docker.state["minimum_contract"] == 4
+        assert docker.state["phase"] == "verified"

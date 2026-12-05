@@ -106,7 +106,7 @@ else:
     state['images'] = {'gerador-planos:abc123':a, 'replacement:ci':c}
     if state['network']:
         for role in ('api','worker'):
-            apply(state, role, 'leadkit:old' if floor == 0 else 'leadkit:one' if int(os.getenv('STUB_INITIAL_CONTRACT', str(floor))) == 1 and os.getenv('STUB_TARGET_CONTRACT') == '2' else 'gerador-planos:abc123', 1)
+            apply(state, role, 'leadkit:old' if floor == 0 else 'leadkit:one' if int(os.getenv('STUB_INITIAL_CONTRACT', str(floor))) < int(os.getenv('STUB_TARGET_CONTRACT', str(floor))) else 'gerador-planos:abc123', 1)
             state['services'][role]['PreviousSpec'] = copy.deepcopy(state['services'][role]['Spec'])
             if os.getenv('STUB_INITIAL_PREVIOUS_MISSING'):
                 state['services'][role].pop('PreviousSpec', None)
@@ -363,7 +363,7 @@ elif args[:1] == ['run']:
         action=args[-1]
         if action=='capability':
             identity=args[args.index('python')-1]
-            out=json.dumps({'contract':0 if identity==b or os.getenv('STUB_TARGET_OLD') else 1 if identity==c else int(os.getenv('STUB_TARGET_CONTRACT', '1'))})
+            out=json.dumps({'contract':0 if identity==b or os.getenv('STUB_TARGET_OLD') else int(os.getenv('STUB_INITIAL_CONTRACT', '1')) if identity==c else int(os.getenv('STUB_TARGET_CONTRACT', '1'))})
         elif action=='status':
             out=json.dumps({'minimum_contract':state['floor'],'phase':state.get('phase','blocked'),'epoch':state['epoch']})
         else:
@@ -1798,3 +1798,71 @@ def test_observed_restart_invalidates_exit_proof_before_subsequent_removal(
     state_path.write_text(json.dumps(state))
     with pytest.raises(RolloutError, match="Falta prova local"):
         rollout.observe("api")
+
+
+def test_purchase_floor_adoption_drains_and_attests_current_and_return_four(server):
+    result = deploy(
+        server,
+        STUB_NETWORK="1",
+        STUB_CONTRACT_FLOOR="3",
+        STUB_INITIAL_CONTRACT="3",
+        STUB_TARGET_CONTRACT="4",
+    )
+    assert result.returncode == 0, result.stderr
+    calls = server.calls
+    scale = next(i for i, call in enumerate(calls) if call.startswith("service scale "))
+    migration = next(i for i, call in enumerate(calls) if call.endswith(" migrate"))
+    assert scale < migration
+    assert any(call.endswith(" begin") for call in calls[:scale])
+    state = rollout_state(server)
+    assert state["floor"] == 4 and state["phase"] == "verified"
+    for service in state["attested"]["services"].values():
+        assert service["contract"] == service["previous_contract"] == 4
+        assert service["retired"] and all(not row["running"] for row in service["retired"])
+
+
+@pytest.mark.parametrize("rollback", ["0", "1"])
+def test_purchase_floor_refuses_runtime_three_before_mutation(server, rollback):
+    result = deploy(
+        server,
+        STUB_NETWORK="1",
+        STUB_CONTRACT_FLOOR="4",
+        STUB_TARGET_CONTRACT="3",
+        ROLLBACK=rollback,
+    )
+    assert result.returncode == 1
+    assert not any(
+        call.startswith(("image tag", "service scale", "stack deploy", "service update"))
+        for call in server.calls
+    )
+    assert not any(call.endswith((" migrate", " begin", " attest")) for call in server.calls)
+
+
+def test_purchase_adoption_refuses_ddl_when_old_writer_does_not_drain(server):
+    result = deploy(
+        server,
+        STUB_NETWORK="1",
+        STUB_CONTRACT_FLOOR="3",
+        STUB_INITIAL_CONTRACT="3",
+        STUB_TARGET_CONTRACT="4",
+        STUB_OLD_RUNNING="1",
+    )
+    assert result.returncode == 1
+    assert not any(call.endswith(" migrate") for call in server.calls)
+    state = rollout_state(server)
+    assert state["floor"] == 3 and state["phase"] == "blocked"
+    assert "attested" not in state
+
+
+@pytest.mark.parametrize("rollback", ["0", "1"])
+def test_purchase_compatible_update_and_return_preserve_floor_four(server, rollback):
+    result = deploy(
+        server,
+        STUB_NETWORK="1",
+        STUB_CONTRACT_FLOOR="4",
+        STUB_TARGET_CONTRACT="4",
+        ROLLBACK=rollback,
+    )
+    assert result.returncode == 0, result.stderr
+    assert not any(call.startswith("service scale ") for call in server.calls)
+    assert rollout_state(server)["floor"] == 4

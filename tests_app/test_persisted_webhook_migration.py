@@ -12,17 +12,18 @@ def test_v2_upgrade_installs_stable_issuer_and_blocked_floor(database_url):
     command.upgrade(alembic(), "0018_journey_events")
     engine = sa.create_engine(TEST_DATABASE_URL)
     try:
-        command.upgrade(alembic(), "head")
+        command.upgrade(alembic(), "0019_persisted_webhook_v2")
         with engine.connect() as connection:
             assert connection.execute(
                 sa.text("SELECT minimum_contract, phase, epoch FROM deployment_contract")
             ).one() == (3, "blocked", None)
             issuer = connection.scalar(sa.text("SELECT namespace FROM webhook_issuer"))
             assert issuer is not None
-        command.upgrade(alembic(), "head")
+        command.upgrade(alembic(), "0019_persisted_webhook_v2")
         with engine.connect() as connection:
             assert connection.scalar(sa.text("SELECT namespace FROM webhook_issuer")) == issuer
     finally:
+        command.upgrade(alembic(), "head")
         engine.dispose()
 
 
@@ -40,7 +41,7 @@ def test_failed_v2_upgrade_rolls_back_schema_issuer_and_floor(database_url):
     sa.event.listen(sa.engine.Engine, "before_cursor_execute", fail_revision)
     try:
         with pytest.raises(RuntimeError, match="falha sintética"):
-            command.upgrade(alembic(), "head")
+            command.upgrade(alembic(), "0019_persisted_webhook_v2")
     finally:
         sa.event.remove(sa.engine.Engine, "before_cursor_execute", fail_revision)
     engine = sa.create_engine(TEST_DATABASE_URL)
@@ -50,8 +51,9 @@ def test_failed_v2_upgrade_rolls_back_schema_issuer_and_floor(database_url):
             assert (
                 connection.scalar(sa.text("SELECT minimum_contract FROM deployment_contract")) == 2
             )
-        command.upgrade(alembic(), "head")
+        command.upgrade(alembic(), "0019_persisted_webhook_v2")
     finally:
+        command.upgrade(alembic(), "head")
         engine.dispose()
 
 

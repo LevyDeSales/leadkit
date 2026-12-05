@@ -376,7 +376,7 @@ def test_publisher_rejects_forks_prs_other_shas_and_missing_or_failed_checks(
 def test_swarm_rehearsal_accepts_the_real_guard_refusal(request, tmp_path: Path) -> None:
     """O ensaio precisa reconhecer a recusa real e ainda permitir rollback sem migrar.
 
-    Atualização compatível2→2: Current/Previous e piso são coerentes com o binário.
+    Atualização compatível4→4: Current/Previous e piso são coerentes com o binário.
     Só o transporte Docker é substituído: o deploy.sh e o Alembic/guard usam código real
     e PostgreSQL 16. Não há Swarm local; versões e disponibilidade ficam no ensaio remoto.
     """
@@ -409,8 +409,8 @@ def test_swarm_rehearsal_accepts_the_real_guard_refusal(request, tmp_path: Path)
     database_url = engine.url.render_as_string(hide_password=False)
     env = {
         "STUB_NETWORK": "1",
-        "STUB_CONTRACT_FLOOR": "3",
-        "STUB_TARGET_CONTRACT": "3",
+        "STUB_CONTRACT_FLOOR": "4",
+        "STUB_TARGET_CONTRACT": "4",
         "GUARD_PYTHON": sys.executable,
         "GUARD_ROOT": str(ROOT),
         "DATABASE_URL": database_url,
@@ -427,7 +427,7 @@ def test_swarm_rehearsal_accepts_the_real_guard_refusal(request, tmp_path: Path)
         connection.exec_driver_sql("UPDATE alembic_version SET version_num = 'ci_futura'")
         connection.execute(
             DeploymentContract.__table__.update().values(
-                minimum_contract=3, phase="verified", epoch=uuid4(), attested_at=sa.func.now()
+                minimum_contract=4, phase="verified", epoch=uuid4(), attested_at=sa.func.now()
             )
         )
     try:
@@ -446,7 +446,7 @@ def test_swarm_rehearsal_accepts_the_real_guard_refusal(request, tmp_path: Path)
                 connection.exec_driver_sql(
                     "select minimum_contract || ':' || phase from deployment_contract where id=1"
                 ).scalar_one()
-                == "3:blocked"
+                == "4:blocked"
             )
         log = tmp_path / "back-sem-rollback.log"
         log.write_text(refused.stdout + refused.stderr)
@@ -517,8 +517,7 @@ def test_historical_migration_failure_reports_only_safe_category_and_keeps_failu
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     start = rehearsal.index('docker run --rm --network "${compat}_internal"')
     command = rehearsal[rehearsal.rfind("\n", 0, start) + 1 :]
@@ -585,8 +584,7 @@ def test_historical_source_is_readable_by_image_user_before_build_without_openin
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     prefix = rehearsal[: rehearsal.index('cp "$CONF/stack.yaml"')]
     probe = (
@@ -642,8 +640,7 @@ def test_early_adoption_refusal_is_diagnosed_without_accepting_it_as_post_ddl_fa
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     wrapper_folder = server.folder / "bin"
     wrapper_folder.mkdir()
@@ -688,8 +685,7 @@ def test_bootstrap_err_trap_keeps_exit_cleanup_and_only_reports_safe_location(
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     prefix = rehearsal[: rehearsal.index('case "${CI_ADOPTION_BASELINE')]
     cleanup = rehearsal[rehearsal.index("cleanup_compat()") :]
@@ -762,8 +758,7 @@ def test_docker_wrapper_records_only_closed_operation_and_preserves_failure(
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     wrapper = tmp_path / "docker"
     wrapper.write_text(rehearsal.split("cat > bin/docker <<'SH'\n", 1)[1].split("\nSH\n", 1)[0])
@@ -799,8 +794,7 @@ def test_bootstrap_evidence_never_publishes_private_helper_logs(tmp_path: Path) 
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     first = rehearsal[rehearsal.index("test -s before-ddl") :]
     first = first[: first.index('test "$(psql_compat')]
@@ -815,7 +809,7 @@ def test_bootstrap_evidence_never_publishes_private_helper_logs(tmp_path: Path) 
             "bash",
             "-e",
             "-c",
-            "versions() { echo synthetic; }; before=synthetic; psql_compat() { echo 3:blocked; };\n"
+            "versions() { echo synthetic; }; before=synthetic; psql_compat() { echo 4:blocked; };\n"
             + first
             + refused,
         ],
@@ -838,8 +832,7 @@ def test_first_adoption_report_validates_operation_before_emitting_it(
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     parser = rehearsal.split("python3 - \"$adoption_exit\" <<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
     (tmp_path / "first-adoption.log").write_text(
@@ -870,8 +863,7 @@ def test_migration_wrapper_keeps_controlled_post_commit_failure(tmp_path: Path) 
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     wrapper = tmp_path / "docker"
     wrapper.write_text(rehearsal.split("cat > bin/docker <<'SH'\n", 1)[1].split("\nSH\n", 1)[0])
@@ -927,8 +919,7 @@ def test_bootstrap_proves_old_container_exit_without_requiring_retention(
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     wrapper = server.folder / "wrapper-docker"
     wrapper.write_text(rehearsal.split("cat > bin/docker <<'SH'\n", 1)[1].split("\nSH\n", 1)[0])
@@ -1117,7 +1108,7 @@ elif args[:2]==['inspect','--type']:
     row=next((row for role in ('db','api','worker') for row in active(role) if identity==row[0 if kind=='task' else 1]),None)
     if row is None: sys.stderr.write('SYNTHETIC_PRIVATE_DAEMON_ERROR'); raise SystemExit(1)
     print(row[1] if kind=='task' else json.dumps(row[2]))
-elif args[0]=='exec': print('3:blocked' if fault=='adoption_contract' else '3:verified')
+elif args[0]=='exec': print('4:blocked' if fault=='adoption_contract' else '4:verified')
 else:
     sys.stderr.write('SYNTHETIC_PRIVATE_DAEMON_ERROR'); raise SystemExit(2)
 """
@@ -1295,11 +1286,11 @@ def test_preflight_and_migration_evidence_require_distinct_proofs(
             **os.environ,
             "RUNNER_TEMP": str(tmp_path),
             "OBSERVED_VERSION": "changed" if fault == "changed_service" else "original",
-            "OBSERVED_CONTRACT": "3:verified"
+            "OBSERVED_CONTRACT": "4:verified"
             if fault == "verified"
             else "0:blocked"
             if fault == "wrong_floor"
-            else "3:blocked",
+            else "4:blocked",
         },
     )
     assert result.returncode == expected, result.stdout + result.stderr
@@ -1479,8 +1470,7 @@ def test_post_ddl_rehearsal_accepts_only_the_composed_schema_and_blocked_floor(t
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     assertions = rehearsal.split("test -s before-ddl\n", 1)[1].split(
         "for role in api worker; do", 1
@@ -1491,7 +1481,7 @@ def test_post_ddl_rehearsal_accepts_only_the_composed_schema_and_blocked_floor(t
         """psql_compat() {
       case "$1" in
         *version_num*) echo 0021_purchase_reference ;;
-        *) echo 3:blocked ;;
+        *) echo 4:blocked ;;
       esac
     }
 """
@@ -1509,16 +1499,18 @@ def test_swarm_rehearses_both_initial_adoption_and_the_real_public_contract_one_
         "pre-projection",
         "contract-one",
         "contract-two",
+        "contract-three",
     ]
     assert swarm["strategy"]["fail-fast"] is False
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     assert "365f8bf2dc94dbe8894020ed5198fe0142a36ab2" in rehearsal
     assert "ecc009f501d157e3ee246d916e8a13b0cb69e629" in rehearsal
+    assert "91f598900f1ba6bd72f95fbd739ed840dd7f0bea" in rehearsal
+    assert "old_schema=0020_draft_test_commands" in rehearsal
     assert "old_schema=0018_journey_events" in rehearsal
     assert "old_schema=0016_plan_audiences" in rehearsal
     assert "old_schema=0015_capture_delivery" in rehearsal
@@ -1540,13 +1532,16 @@ def test_composed_image_probe_is_isolated_and_checks_real_http_capabilities():
     assert 'pdf.content.startswith(b"%PDF")' in probe
     assert '"replay"] == (phase == "return")' in probe
     assert 'body["release_id"] == state["release_id"]' in probe
-    assert 'phase == "blocked"' in probe and "assert_contract(session, required=3)" in probe
+    assert 'phase == "blocked"' in probe and "assert_contract(session, required=4)" in probe
     assert (
         'validate_database(session.connection(), SIGNATURES) == "0021_purchase_reference"' in probe
     )
 
 
-def test_composed_probe_creates_and_replays_both_capabilities_over_http(database_url, tmp_path):
+@pytest.mark.parametrize("historical_purchase_columns", [False, True])
+def test_composed_probe_creates_and_replays_both_capabilities_over_http(
+    database_url, tmp_path, historical_purchase_columns
+):
     """Executa o probe real com PG próprio; só caminhos de container e porta ficam locais."""
     import json
     import socket
@@ -1589,11 +1584,11 @@ def test_composed_probe_creates_and_replays_both_capabilities_over_http(database
         )
     try:
         # A fixture legada rollout_engine pode conservar piso1 neste módulo.
-        # O cenário composto começa explicitamente em3/blocked, sem atestação.
+        # O cenário composto começa explicitamente em4/blocked, sem atestação.
         with engine.begin() as connection:
             connection.execute(
                 sa.text(
-                    "UPDATE deployment_contract SET minimum_contract=3, phase='blocked', "
+                    "UPDATE deployment_contract SET minimum_contract=4, phase='blocked', "
                     "epoch=NULL, evidence='{}'::jsonb, attested_at=NULL WHERE id=1"
                 )
             )
@@ -1604,7 +1599,7 @@ def test_composed_probe_creates_and_replays_both_capabilities_over_http(database
                     epoch = uuid4()
                     deployment_contract.begin_rollout(session, epoch=epoch)
                     deployment_contract.attest_rollout(
-                        session, epoch=epoch, evidence=evidence(contract=3)
+                        session, epoch=epoch, evidence=evidence(contract=4)
                     )
             result = subprocess.run(
                 [sys.executable, str(script), phase],
@@ -1619,6 +1614,31 @@ def test_composed_probe_creates_and_replays_both_capabilities_over_http(database
             assert result.returncode == 0, result.stdout
             assert json.loads(result.stdout) == {"scenario": phase, "result": "passed", "checks": 1}
             assert not result.stderr
+            if phase == "baseline" and historical_purchase_columns:
+                # O snapshot0020 não contém as colunas aditivas0021. O probe deve
+                # preservar todos os valores históricos e aceitar as novas colunas.
+                state_path = tmp_path / "state.json"
+                state = json.loads(state_path.read_text())
+                for row in state["history"]["submissions"]:
+                    row.pop("purchase_account_id")
+                    row.pop("purchase_order_id")
+                state_path.write_text(json.dumps(state))
+                # Coluna nova é aceitável; divergência em valor histórico continua fatal.
+                damaged = json.loads(json.dumps(state))
+                damaged["history"]["submissions"][0]["idempotency_key"] = "ci-changed-history"
+                state_path.write_text(json.dumps(damaged))
+                refused = subprocess.run(
+                    [sys.executable, str(script), "blocked"],
+                    cwd=ROOT,
+                    env={**os.environ, "DATABASE_URL": database_url},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=90,
+                )
+                assert refused.returncode == 1
+                assert json.loads(refused.stdout) == {"scenario": "blocked", "result": "failed"}
+                state_path.write_text(json.dumps(state))
     finally:
         from app.models import DeploymentContract
 
@@ -1644,8 +1664,7 @@ def test_return_one_refusal_audits_operations_before_any_mutation(tmp_path, oper
     rehearsal = next(
         step["run"]
         for step in steps_of("swarm")
-        if step.get("name")
-        == "Rehearse historical bootstrap and drained adoption to contract three"
+        if step.get("name") == "Rehearse historical bootstrap and drained adoption to contract four"
     )
     audit = rehearsal.split("<<'PYNOMUTATE'\n", 1)[1].split("\nPYNOMUTATE", 1)[0]
     trace = tmp_path / "trace"
@@ -1787,7 +1806,7 @@ elif args[:2]==['volume','rm']:
             s["run"]
             for s in steps_of("swarm")
             if s.get("name")
-            == "Rehearse historical bootstrap and drained adoption to contract three"
+            == "Rehearse historical bootstrap and drained adoption to contract four"
         )
         script = 'folder="$RUNNER_TEMP/swarm-compat"; compat=leadkit-compat\n'
         script += rehearsal[
@@ -1929,7 +1948,7 @@ elif a[:2]==['inspect','--type']:
     print(hashlib.sha256(a[-1].encode()).hexdigest() if a[2]=='task' else ('unhealthy' if fault=='unhealthy' else 'healthy') if 'Health.Status' in fmt else ('true:running' if fault=='still_running' else 'false:exited') if 'State.Running' in fmt else identity)
 elif a[:1]==['ps']: print('db-container' if 'gerador-planos_db' in ' '.join(a) else 'retired-container')
 elif a[:1]==['exec']:
-    print(('changed-data' if s['deploys'] and fault=='data_changed' else 'stable-data') if 'md5(' in a[-1] else '3:blocked' if not s['deploys'] or fault=='blocked' else '3:verified')
+    print(('changed-data' if s['deploys'] and fault=='data_changed' else 'stable-data') if 'md5(' in a[-1] else '4:blocked' if not s['deploys'] or fault=='blocked' else '4:verified')
 elif a[:1]==['run']: pass
 else: raise SystemExit(2)
 """
