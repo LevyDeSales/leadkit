@@ -314,11 +314,11 @@ class Recovery:
                 "evidence_hash",
                 "evidence_scope",
             }
-            or value["schema"] != "0020_draft_test_commands"
+            or value["schema"] not in {"0020_draft_test_commands", "0021_purchase_reference"}
             or type(value["minimum_contract"]) is not int
             or value["minimum_contract"] != 3
         ):
-            raise RolloutError("A recuperação exige schema0020 e piso3 comprovados.")
+            raise RolloutError("A recuperação exige schema compatível e piso3 comprovados.")
         return value
 
     def load(self):

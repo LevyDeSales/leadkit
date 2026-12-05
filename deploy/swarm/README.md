@@ -69,7 +69,7 @@ de banco não preserva imagens. Prepare essas provas pelo procedimento autorizad
 este modo não chama `backup.sh` nem faz retenção ou exclusão de arquivos.
 
 O escopo é Engine29 com store `io.containerd.snapshotter.v1`, API1.52, manager local ready/reachable,
-schema exatamente `0020_draft_test_commands`, piso3 e estado verified com evidência existente
+schema `0020_draft_test_commands` ou `0021_purchase_reference`, piso3 e estado verified com evidência existente
 válida para a stack/nó/Current. A operadora informa o ID `sha256:` exato da Current comum à API e
 worker e as duas referências Previous observadas. TLS, contexto remoto ou daemon diferente do
 CLI são recusados. Use uma pasta operacional privada e a mesma identidade de sistema na retomada.
