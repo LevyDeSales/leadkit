@@ -32,6 +32,7 @@ from app.consent import (
 from app.forms import FormRegistry, FormSpec, ScoreResult
 from app.models import CaptureReceipt, Job, Lead, Submission, utcnow
 from app.purchase_invitation import ORDER_KEY_PREFIX, OrderReference
+from app.purchase_state import notify_submission
 from app.tokens import CaptureSigner, TokenSigner, new_public_id
 
 logger = logging.getLogger(__name__)
@@ -270,6 +271,7 @@ def accept_submission(
             )
             session.add(submission)
             session.flush()
+            notify_submission(session, submission)
             if spec.generation == "none":
                 from app.capture_deliveries import enqueue
 
