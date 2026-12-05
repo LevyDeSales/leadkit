@@ -9,16 +9,17 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta
 
+import psycopg
 import pytest
 import sqlalchemy as sa
 from conftest import DEMO_ANSWERS, record_webhook
 from test_intake import submit
 from test_pipeline import run_until_finalize
 
-from app import crons, jobs, pipeline, retention
+from app import crons, jobs, pipeline, purchase_invitation, retention
 from app.deps import Deps
 from app.errors import FailureCode, RetryableError, TerminalError
-from app.models import Artifact, AuditLog, Base, Job, utcnow
+from app.models import Artifact, AuditLog, Base, Job, Submission, utcnow
 from app.settings import Settings
 
 LEAD_TRACES = ("contadora@example.test", "Contadora Exemplo", "Escritório Exemplo")
@@ -90,6 +91,31 @@ def test_a_request_past_retention_leaves_no_trace_of_the_lead(deps: Deps) -> Non
     assert lead_traces(deps) == []
     with pytest.raises(FileNotFoundError):
         deps.storage.get(key)
+
+
+def test_linked_pdf_and_submission_retention_notify_only_when_removed(deps, monkeypatch):
+    monkeypatch.setattr(purchase_invitation, "PILOT_FORM_SLUG", "demo")
+    job_id, _ = run_until_finalize(deps)
+    with deps.sessions.begin() as session:
+        job = session.get_one(Job, job_id)
+        submission = session.get_one(Submission, job.submission_id)
+        submission.purchase_account_id = 3
+        submission.purchase_order_id = 857
+    dsn = (
+        deps.sessions.kw["bind"]
+        .url.set(drivername="postgresql")
+        .render_as_string(hide_password=False)
+    )
+    with psycopg.connect(dsn, autocommit=True) as listener:
+        listener.execute("LISTEN leadkit_ficha_rss")
+        report = retention.purge_expired(deps, now=days_later(31))
+        assert report.pdfs_deleted == 1 and report.requests_deleted == 0
+        assert [x.payload for x in listener.notifies(timeout=1, stop_after=1)] == ["3:857"]
+        report = retention.purge_expired(deps, now=days_later(61))
+        assert report.pdfs_deleted == 0 and report.requests_deleted == 1
+        assert [x.payload for x in listener.notifies(timeout=1, stop_after=1)] == ["3:857"]
+        assert retention.purge_expired(deps, now=days_later(61)).requests_deleted == 0
+        assert list(listener.notifies(timeout=0.1)) == []
 
 
 def request_counts(deps: Deps) -> dict[str, int]:

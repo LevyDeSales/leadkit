@@ -1,6 +1,7 @@
 """Convite do pedido e vínculo no aceite público da ficha."""
 
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
 
 import psycopg
 import pytest
@@ -97,6 +98,94 @@ def test_only_authenticated_invites_supply_purchase_context(deps, monkeypatch):
         (3, 813, another.headers["location"].split("/")[2]),
         (None, None, ordinary.headers["location"].split("/")[2]),
     ]
+
+
+def test_damaged_invitation_does_not_fall_back_to_the_ordinary_form(deps, monkeypatch):
+    monkeypatch.setattr(purchase_invitation, "PILOT_FORM_SLUG", "demo")
+    monkeypatch.setattr(purchase_invitation, "utcnow", lambda: NOW)
+    launched = []
+
+    async def trigger(job_id, attempt):
+        launched.append((job_id, attempt))
+        return "synthetic-run"
+
+    client = TestClient(create_app(trigger=trigger))
+    reference = purchase_invitation.OrderReference(3, 812)
+    token = purchase_invitation.issue(deps.signer, "demo", reference, NOW + timedelta(days=1))
+    expired = purchase_invitation.issue(deps.signer, "demo", reference, NOW - timedelta(seconds=1))
+    displayed = client.get("/p/demo", params={"invite": token})
+    assert tags(displayed.text, "input", name="_convite_compra")[0]["value"] == "1"
+    assert not tags(client.get("/p/demo").text, "input", name="_convite_compra")
+
+    for fields in (
+        {"_idem": f" {token}"},
+        {"_idem": token.replace("lkp1-", "lkp2-", 1)},
+        {"_convite_compra": "1", "_idem": token.replace("lkp1-", "invalido-", 1)},
+        {"_convite_compra": "1", "_idem": expired},
+    ):
+        response = client.post("/p/demo", data={**VALID_FORM, **fields}, follow_redirects=False)
+        assert response.status_code == 404
+
+    duplicate = client.post(
+        "/p/demo",
+        content=urlencode(
+            [
+                *({**VALID_FORM, "_convite_compra": "1", "_idem": token}).items(),
+                ("_idem", token),
+            ],
+            doseq=True,
+        ),
+        headers={"content-type": "application/x-www-form-urlencoded"},
+        follow_redirects=False,
+    )
+    assert duplicate.status_code == 404
+    with deps.sessions() as session:
+        assert session.scalar(sa.select(sa.func.count()).select_from(Submission)) == 0
+        assert session.scalar(sa.select(sa.func.count()).select_from(Job)) == 0
+    assert launched == []
+
+
+def test_confirmation_discards_only_its_fresh_draft(deps, monkeypatch):
+    monkeypatch.setattr(purchase_invitation, "PILOT_FORM_SLUG", "demo")
+    monkeypatch.setattr(purchase_invitation, "utcnow", lambda: NOW)
+
+    async def trigger(job_id, attempt):
+        return "synthetic-run"
+
+    client = TestClient(create_app(trigger=trigger))
+    common = client.get("/p/demo")
+    common_draft = tags(common.text, "form")[0]["data-draft-key"]
+    old = client.post("/p/demo", data=VALID_FORM, follow_redirects=False)
+    old_path = old.headers["location"]
+    assert tags(client.get(old_path).text, "body")[0]["data-clear-draft"] == common_draft
+
+    invites = [
+        purchase_invitation.issue(
+            deps.signer,
+            "demo",
+            purchase_invitation.OrderReference(3, order),
+            NOW + timedelta(days=1),
+        )
+        for order in (812, 813)
+    ]
+    drafts = [
+        tags(client.get("/p/demo", params={"invite": invite}).text, "form")[0]["data-draft-key"]
+        for invite in invites
+    ]
+    assert len({common_draft, *drafts}) == 3
+    accepted = client.post(
+        "/p/demo",
+        data={**VALID_FORM, "_convite_compra": "1", "_idem": invites[0]},
+        follow_redirects=False,
+    )
+    location = accepted.headers["location"]
+    assert "data-clear-draft" not in tags(client.get(old_path).text, "body")[0]
+    assert tags(client.get(location).text, "body")[0]["data-clear-draft"] == drafts[0]
+    assert "data-clear-draft" not in tags(client.get(location).text, "body")[0]
+    assert (
+        tags(client.get("/p/demo", params={"invite": invites[1]}).text, "form")[0]["data-draft-key"]
+        == drafts[1]
+    )
 
 
 def test_pilot_invitation_has_a_key_with_only_its_permission(deps, monkeypatch):
