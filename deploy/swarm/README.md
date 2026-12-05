@@ -31,7 +31,7 @@ A migration `0016_plan_audiences` introduz o piso1 e deixa participante bloquead
 não conhece audiência e pode enviar o plano integral. Portanto, na primeira adoção:
 
 1. O helper comprova a capacidade conhecida da imagem pelo ID `sha256`, sem rede/env. A distribuição
-   atual anuncia3; uma instalação nova chega ao piso3 ao aplicar toda a cadeia.
+   atual anuncia4; uma instalação nova chega ao piso4 ao aplicar toda a cadeia.
 2. Escala **API e worker para zero**, aguarda o fim real dos processos, inclusive tasks em saída,
    e confirma que não há container antigo executando. Atualiza os serviços ainda pausados para
    que também a **PreviousSpec tenha zero réplicas antes do DDL**. A pausa fica no Swarm se o
@@ -69,7 +69,8 @@ de banco não preserva imagens. Prepare essas provas pelo procedimento autorizad
 este modo não chama `backup.sh` nem faz retenção ou exclusão de arquivos.
 
 O escopo é Engine29 com store `io.containerd.snapshotter.v1`, API1.52, manager local ready/reachable,
-schema `0020_draft_test_commands` ou `0021_purchase_reference`, piso3 e estado verified com evidência existente
+schema `0020_draft_test_commands` com piso3 ou `0021_purchase_reference` com piso4,
+e estado verified com evidência existente
 válida para a stack/nó/Current. A operadora informa o ID `sha256:` exato da Current comum à API e
 worker e as duas referências Previous observadas. TLS, contexto remoto ou daemon diferente do
 CLI são recusados. Use uma pasta operacional privada e a mesma identidade de sistema na retomada.
@@ -359,3 +360,33 @@ retorno3→3 reutilizam o fluxo atual; a primeira adoção2→3 exige pausa e n�
 Preserve issuer e snapshots no backup/restore; não restaure dump antigo para contornar o piso.
 Os ensaios CI cobrem baselines históricas0/1, baseline2 fixada e capacidade3, com falha apósDDL,
 recuperação, confirmação de frota e recusa de retorno incompatível.
+
+
+### Adoção do vínculo de compra com capacidade4 (0021)
+
+A migration `0021_purchase_reference` amplia o papel persistido de chave com `convite_compra`.
+Runtime3 não lê esse papel nas interfaces de chaves, inclusive quando a chave foi revogada.
+Por isso0021 eleva o piso para4 e fecha o gate, limpando epoch, evidência e instante de atestação
+na mesma transação PostgreSQL do DDL. As assinaturas estruturais anteriores permanecem congeladas;
+a assinatura0021 não muda por esse UPDATE de estado. Não há nova flag, trava ou launcher.
+
+**Atualização3→4:** preserve backup verificado e uma imagem4 elegível por ID/digest, ensaiada
+contra0021. Use o `deploy.sh` existente com alvo4: comprovar capacidades, fechar o gate, pausar
+API/worker e drenar todos os processos antigos, persistir Current/Previous em zero e somente
+então migrar. Depois do commit, instalar e normalizar Current/Previous4, iniciar novo epoch e
+atestar evidência de saúde, réplicas e saída dos processos antigos. O guard de startup não encerra
+escritoras já vivas; essa é a razão do dreno antes do schema. A primeira adoção exige pausa.
+
+**Volta de imagem após o commit0021:** manter schema e piso4; `ROLLBACK=1` pula migrations,
+mas recusa imagem3 antes de mutação e exige Current/Previous compatíveis4. Revogar ou excluir a
+chave não torna o runtime3 elegível. Atualizações4→4 e retornos4→4 conservam o fluxo existente.
+A recuperação excepcional de Previous perdida conserva os mesmos gates e passa a exigir
+capacidade4 exata para schema0021/piso4; schema0020/piso3 continua suportado. Não promove
+schema nem piso e não substitui adoção drenada.
+
+**Rollback antes do avanço do schema:** falha de dreno impede DDL e deixa gate fechado;
+falha SQL antes do commit0021 reverte schema e piso juntos. Enquanto o banco permanecer0020/piso3,
+a retomada ou reinstalação/atestação de imagem3 compatível segue permitida pelo roteiro existente.
+Após o commit, falha de instalação/atestação mantém piso4 e gate bloqueado: retomar com imagem4,
+sem reativar réplicas3 ou baixar o piso. Não usar downgrade, stamp ou restore antigo como retorno.
+Este contrato não autoriza deploy e não comprova ensaio de uma instalação real.
