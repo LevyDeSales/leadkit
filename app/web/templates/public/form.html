@@ -30,8 +30,9 @@
       </div>
       {%- endif %}
 
-      <form class="stepform" method="post" action="/p/{{ spec.slug }}" data-steps data-minutes="{{ screen.minutes }}" data-draft-key="rascunho:{{ spec.slug }}:{{ spec.version }}{{ draft_scope|default('') }}">
+      <form class="stepform" method="post" action="/p/{{ spec.slug }}" data-steps data-minutes="{{ screen.minutes }}" data-draft-key="{{ draft_key|default('rascunho:' ~ spec.slug ~ ':' ~ spec.version) }}">
         <input type="hidden" name="_idem" value="{{ idempotency_key }}">
+        {% if purchase_invitation|default(false) %}<input type="hidden" name="_convite_compra" value="1">{% endif %}
         <input type="hidden" name="_consent_version" value="{{ spec.consent_text_version }}">
         {%- for key, value in tracking.items() %}
         <input type="hidden" name="_t_{{ key }}" value="{{ value }}">

@@ -8,7 +8,7 @@
 <noscript><meta http-equiv="refresh" content="15"></noscript>
 <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
 {%- endblock %}
-{% block body_attrs %} data-clear-draft="{{ details.slug }}" hx-history="false"{% endblock %}
+{% block body_attrs %} hx-history="false"{% endblock %}
 {% block main %}
 <main id="conteudo" class="container container--narrow page">
   <h1>Estamos montando seu plano{% if details.first_name %}, {{ details.first_name }}{% endif %}</h1>
