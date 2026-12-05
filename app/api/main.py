@@ -51,6 +51,7 @@ from app.internal_links import ParticipantPdfAccess
 from app.models import Artifact, Job
 from app.pdf_availability import availability_dict, current_pdf
 from app.plan_release import PlanHeld, ReleaseRefused, participant_access
+from app.purchase_invitation import ORDER_KEY_PREFIX
 from app.submission_launch import launch_after_commit, launch_capture_after_commit, stop_launches
 from app.tokens import TokenError
 from app.web import router as web_router
@@ -424,6 +425,8 @@ def create_app(
         request: Request,
         idempotency_key: Annotated[str | None, Header(max_length=200)] = None,
     ) -> JSONResponse:
+        if idempotency_key and idempotency_key.startswith(ORDER_KEY_PREFIX):
+            return JSONResponse({"code": "invalid_idempotency_key"}, status_code=422)
         deps = get_deps()
         key = idempotency_key or f"auto:{uuid.uuid4()}"
         try:
