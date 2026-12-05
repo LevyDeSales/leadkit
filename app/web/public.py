@@ -26,6 +26,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 from starlette.datastructures import FormData
 
+from app import purchase_invitation
 from app.admin.actions.jobs import NoPdf, PdfRemoved, pdf_file
 from app.admin.auth import instant
 from app.consent import CheckboxConsentIn, SubmitConsentIn
@@ -187,11 +188,13 @@ def _form_page(
     banner: str | None = None,
     tracking: dict[str, str] | None = None,
     status_code: int = 200,
+    invitation_token: str | None = None,
 ) -> Response:
     """Formulário em branco ou devolvido com erros: as respostas válidas voltam preenchidas (a
     pessoa não perde o que já respondeu); as inválidas, não (nada é repetido de volta)."""
     errors = errors or {}
     steps = steps_view(spec, screen, post.values if post else None, errors)
+    purchase = getattr(request.state, "purchase_reference", None)
     return _page(
         request,
         "form",
@@ -210,17 +213,41 @@ def _form_page(
         },
         consent_error=errors.get(PRIVACY),
         tracking=post.tracking if post else tracking or {},
-        idempotency_key=post.idempotency_key if post else str(uuid.uuid4()),
+        idempotency_key=post.idempotency_key if post else invitation_token or str(uuid.uuid4()),
+        draft_scope=f":{purchase.key}" if purchase else "",
     )
+
+
+def _check_invitation(
+    request: Request,
+    slug: str,
+    token: str,
+) -> purchase_invitation.OrderReference:
+    if slug != purchase_invitation.PILOT_FORM_SLUG:
+        raise TokenError("invalid")
+    purchase = purchase_invitation.verify(get_deps().signer, slug, token)
+    request.state.purchase_reference = purchase
+    return purchase
 
 
 @router.get("/p/{slug}")
 def form_page(slug: str, request: Request) -> Response:
+    invite = request.query_params.get("invite")
+    if invite is not None:
+        try:
+            _check_invitation(request, slug, invite)
+        except TokenError:
+            return _page(request, "not_found", 404)
     found = _screen_form(request, slug)
     if isinstance(found, Response):
         return found
     # UTMs do anúncio seguem no envio (a lista permitida está em app.intake).
-    return _form_page(request, *found, tracking=clean_tracking(dict(request.query_params)))
+    return _form_page(
+        request,
+        *found,
+        tracking=clean_tracking(dict(request.query_params)),
+        invitation_token=invite,
+    )
 
 
 def _https(request: Request) -> bool:
@@ -266,7 +293,12 @@ async def submit_form(slug: str, request: Request) -> Response:
 
 
 def _prepare_form_submission(
-    request: Request, spec: FormSpec, screen: Screen, post: FormPost, session: Session
+    request: Request,
+    spec: FormSpec,
+    screen: Screen,
+    post: FormPost,
+    session: Session,
+    purchase: purchase_invitation.OrderReference | None = None,
 ) -> Accepted | CaptureAccepted | Response:
     """Valida e recebe a página sob a mesma trava usada para resolver sua versão."""
     if post.honeypot:
@@ -300,13 +332,14 @@ def _prepare_form_submission(
             session,
             spec,
             body,
-            idempotency_key=f"web:{post.idempotency_key}",
+            idempotency_key=purchase.key if purchase else f"web:{post.idempotency_key}",
             signer=deps.signer,
             link_ttl=deps.link_ttl,
             limits=deps.submission_limits,
             forms=deps.forms,
             cipher=SecretCipher.from_settings(deps.settings),
             source="public_html",
+            purchase=purchase,
         )
     except ValidationError as exc:
         # As respostas já passaram por `form_errors`: sobra o canal de marketing que a página não
@@ -316,6 +349,15 @@ def _prepare_form_submission(
     except ConsentTextMismatch:
         return _form_page(request, spec, screen, outdated, banner=CONSENT_UPDATED, status_code=409)
     except IdempotencyConflict:  # o mesmo formulário voltou com outras respostas
+        if purchase:
+            return _form_page(
+                request,
+                spec,
+                screen,
+                post,
+                banner="Já recebemos uma ficha para este pedido.",
+                status_code=409,
+            )
         fresh = replace(post, idempotency_key=str(uuid.uuid4()))
         return _form_page(request, spec, screen, fresh, banner=ALREADY_SENT, status_code=409)
     except SubmissionLimitExceeded as exc:
@@ -341,14 +383,29 @@ def _submit_form(
     spec: FormSpec | None = None
     screen: Screen | None = None
     post: FormPost | None = None
+    purchase = None
+    keys = raw.getlist("_idem")
+    invitations = [
+        value
+        for value in keys
+        if isinstance(value, str) and value.startswith(purchase_invitation.INVITATION_PREFIX)
+    ]
+    if invitations:
+        if len(keys) != 1:
+            return _page(request, "not_found", 404)
+        try:
+            purchase = _check_invitation(request, slug, invitations[0])
+        except TokenError:
+            return _page(request, "not_found", 404)
+    key = purchase.key if purchase else f"web:{raw.get('_idem', '')}"
     try:
         with deps.sessions.begin() as session:
-            found = _screen_form(request, slug, f"web:{raw.get('_idem', '')}", session)
+            found = _screen_form(request, slug, key, session)
             if isinstance(found, Response):
                 return found
             spec, screen = found
             post = read_post(screen, raw, spec.conditions)
-            accepted = _prepare_form_submission(request, spec, screen, post, session)
+            accepted = _prepare_form_submission(request, spec, screen, post, session, purchase)
     except sa.exc.SQLAlchemyError:
         # Também cobre falha no commit: nenhum recibo ou disparo antecede sua confirmação.
         # Não consulta o banco indisponível de novo nem repete respostas ainda não validadas.
