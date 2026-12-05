@@ -13787,7 +13787,7 @@
     }
   },
   "info": {
-    "description": "Tudo o que o painel admin faz, por chave de API com papel.\n\n**Autenticação.** Só `Authorization: Bearer <chave>`: a chave não vai na URL nem em cookie, e a\nsessão do painel não vale em nenhuma operação (ela só abre esta referência e o `openapi.json`). Cada\noperação declara seu papel em `x-required-role`. `leitura` consulta. `convite_compra` só emite\nconvites RSS para a conta 3 pelo HTTP. `total` faz tudo o que o admin logado faz. Um papel sem\npermissão recebe `403 forbidden_role`. Cada escrita fica na auditoria em nome da chave (`chave:<nome>`).\n\n**Erros.** Um formato só, `{\"code\", \"detail\"}`, com `errors` (`field`, `message`, `line`) no `422`.\nA resposta nunca traz o valor recebido.\n\n**Operações marcadas.** As que apagam ou sobrescrevem algo difícil de desfazer (`x-destructive`) e\nas que mudam o que a lead vê, para onde os dados dela vão ou chamam um serviço de fora\n(`x-external-effect`) exigem `\"confirm\": true` em toda chamada (na query, em `DELETE`). Sem ele, a\nresposta é `422 confirmation_required` e nada acontece.\n\n**Limite de uso.** Cada chave tem um balde de chamadas por minuto; passou, `429 rate_limited` com\n`Retry-After`.\n\n**Fora das operações.** De qualquer endereço podem vir `404 not_found` (caminho sem operação),\n`405 method_not_allowed` (com `Allow`, os métodos do caminho), `413 payload_too_large`,\n`500 internal_error` e `503 unavailable` (banco fora do ar, com `Retry-After`).\n\n## MCP: usar a API pelo Claude\n\nO **MCP** (`python -m app.admin_mcp`) é um programa que roda no computador da operadora e deixa o\nClaude Desktop e o Claude Code chamarem esta API numa conversa. É um cliente HTTP desta API, só por\n`stdio` (não há MCP remoto), com a chave de quem o usa: nada novo sobe no servidor, e a autorização é\na da chave.\n\n**Configurar.** A tela [Configurar o MCP](/admin/mcp), no menu do painel, leva do zero ao servidor\nfuncionando: escolhe ou cria a chave (o segredo aparece uma vez), mostra a instalação, monta o comando\ndo Claude Code ou o bloco do Claude Desktop já com o endereço deste painel e confere a chave.\n\n**Ferramentas por papel.** Cada operação desta referência é uma ferramenta, com o `operationId` como\nnome, o `summary` e a `description` como texto, e os parâmetros e o corpo juntos num só objeto de\nentrada. Uma chave `leitura` recebe as operações de papel `leitura`; uma `total`, todas. Vêm além\ndelas algumas **compostas**, que juntam as chamadas de um fluxo (`attention_overview`,\n`diagnose_order`, `edit_form_draft`, `publish_form_with_review` e `connect_baserow_integration`) e só\nchamam ferramentas que a chave já tem. Para explorar, prefira `leitura`: são menos ferramentas.\n\n**Confirmações.** Uma operação marcada (`x-destructive` ou `x-external-effect`) não executa sozinha: o\nMCP mostra o efeito e o alvo e só chama a API com o sim da pessoa. O `confirm` que o modelo escrever\npor conta própria é ignorado.\n\n**Dado da lead.** Fica desligado: sem `GERADOR_MCP_LEAD_DATA=1`, o nome, o e-mail e as respostas das\nleads não chegam ao modelo, e o argumento `include_lead_data`, a busca `q` de `list_jobs` e a\n`download_job_pdf` não existem. Com a opção e uma chave `total` eles voltam, e o que o Claude ler vai\nao provedor do modelo.\n\n**Pastas.** PDFs e HTML vão para arquivo, em `GERADOR_MCP_DOWNLOAD_DIR` (ou numa pasta só do usuário\nno diretório temporário), e a ferramenta devolve o caminho, nunca os bytes. As imagens\n(`upload_asset` e `replace_asset`) só saem de `GERADOR_MCP_UPLOAD_DIR`, uma pasta que a pessoa\nescolhe e que não tem padrão. **A imagem enviada é servida sem login**: ponha nessa pasta só o que\npode ser público.\n\n**A chave.** Vai no ambiente do cliente (`GERADOR_API_URL` e `GERADOR_API_KEY`), nunca na linha de\ncomando do servidor, e só viaja no cabeçalho `Authorization: Bearer`: não aparece em retorno de\nferramenta, em erro nem em log.\n",
+    "description": "Tudo o que o painel admin faz, por chave de API com papel.\n\n**Autenticação.** Só `Authorization: Bearer <chave>`: a chave não vai na URL nem em cookie, e a\nsessão do painel não vale em nenhuma operação (ela só abre esta referência e o `openapi.json`). Cada\noperação declara seu papel em `x-required-role`. `leitura` consulta. `convite_compra` é uma\nchave de serviço exclusiva da API HTTP que só emite convites RSS da conta 3. A descoberta e as\nferramentas MCP são reservadas aos papéis `leitura` e `total`. `total` pode emitir convites\npela API e pelo MCP. As operações protegidas respondem `403 forbidden_role` quando falta o papel.\nCada escrita fica na auditoria em nome da chave (`chave:<nome>`).\n\n**Erros.** Um formato só, `{\"code\", \"detail\"}`, com `errors` (`field`, `message`, `line`) no `422`.\nA resposta nunca traz o valor recebido.\n\n**Operações marcadas.** As que apagam ou sobrescrevem algo difícil de desfazer (`x-destructive`) e\nas que mudam o que a lead vê, para onde os dados dela vão ou chamam um serviço de fora\n(`x-external-effect`) exigem `\"confirm\": true` em toda chamada (na query, em `DELETE`). Sem ele, a\nresposta é `422 confirmation_required` e nada acontece.\n\n**Limite de uso.** Cada chave tem um balde de chamadas por minuto; passou, `429 rate_limited` com\n`Retry-After`.\n\n**Fora das operações.** De qualquer endereço podem vir `404 not_found` (caminho sem operação),\n`405 method_not_allowed` (com `Allow`, os métodos do caminho), `413 payload_too_large`,\n`500 internal_error` e `503 unavailable` (banco fora do ar, com `Retry-After`).\n\n## MCP: usar a API pelo Claude\n\nO **MCP** (`python -m app.admin_mcp`) é um programa que roda no computador da operadora e deixa o\nClaude Desktop e o Claude Code chamarem esta API numa conversa. É um cliente HTTP desta API, só por\n`stdio` (não há MCP remoto), com a chave de quem o usa: nada novo sobe no servidor, e a autorização é\na da chave.\n\n**Configurar.** A tela [Configurar o MCP](/admin/mcp), no menu do painel, leva do zero ao servidor\nfuncionando: escolhe ou cria a chave (o segredo aparece uma vez), mostra a instalação, monta o comando\ndo Claude Code ou o bloco do Claude Desktop já com o endereço deste painel e confere a chave.\n\n**Ferramentas por papel.** Cada operação desta referência é uma ferramenta, com o `operationId` como\nnome, o `summary` e a `description` como texto, e os parâmetros e o corpo juntos num só objeto de\nentrada. Uma chave `leitura` recebe as operações de papel `leitura`; uma `total`, todas. Vêm além\ndelas algumas **compostas**, que juntam as chamadas de um fluxo (`attention_overview`,\n`diagnose_order`, `edit_form_draft`, `publish_form_with_review` e `connect_baserow_integration`) e só\nchamam ferramentas que a chave já tem. Para explorar, prefira `leitura`: são menos ferramentas.\n\n**Confirmações.** Uma operação marcada (`x-destructive` ou `x-external-effect`) não executa sozinha: o\nMCP mostra o efeito e o alvo e só chama a API com o sim da pessoa. O `confirm` que o modelo escrever\npor conta própria é ignorado.\n\n**Dado da lead.** Fica desligado: sem `GERADOR_MCP_LEAD_DATA=1`, o nome, o e-mail e as respostas das\nleads não chegam ao modelo, e o argumento `include_lead_data`, a busca `q` de `list_jobs` e a\n`download_job_pdf` não existem. Com a opção e uma chave `total` eles voltam, e o que o Claude ler vai\nao provedor do modelo.\n\n**Pastas.** PDFs e HTML vão para arquivo, em `GERADOR_MCP_DOWNLOAD_DIR` (ou numa pasta só do usuário\nno diretório temporário), e a ferramenta devolve o caminho, nunca os bytes. As imagens\n(`upload_asset` e `replace_asset`) só saem de `GERADOR_MCP_UPLOAD_DIR`, uma pasta que a pessoa\nescolhe e que não tem padrão. **A imagem enviada é servida sem login**: ponha nessa pasta só o que\npode ser público.\n\n**A chave.** Vai no ambiente do cliente (`GERADOR_API_URL` e `GERADOR_API_KEY`), nunca na linha de\ncomando do servidor, e só viaja no cabeçalho `Authorization: Bearer`: não aparece em retorno de\nferramenta, em erro nem em log.\n",
     "title": "Leadkit: API de admin",
     "version": "1.94.0"
   },
@@ -13863,6 +13863,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "422": {
             "content": {
@@ -13958,7 +13968,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "422": {
             "content": {
@@ -14070,7 +14080,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -14206,6 +14216,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -14300,7 +14320,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "413": {
             "content": {
@@ -14445,7 +14465,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -14556,6 +14576,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -14676,7 +14706,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -14911,6 +14941,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -15068,6 +15108,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -15167,6 +15217,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -15295,7 +15355,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -15431,6 +15491,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -15554,7 +15624,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -15666,6 +15736,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -15784,7 +15864,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -15916,7 +15996,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -16049,7 +16129,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -16180,7 +16260,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -16312,7 +16392,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -16424,6 +16504,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -16541,7 +16631,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -16687,6 +16777,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -16803,7 +16903,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -16934,7 +17034,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -17070,6 +17170,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -17164,7 +17274,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "422": {
             "content": {
@@ -17262,7 +17372,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "422": {
             "content": {
@@ -17355,6 +17465,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -17475,7 +17595,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -17633,6 +17753,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -17752,7 +17882,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -17866,6 +17996,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -17984,7 +18124,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -18113,7 +18253,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -18236,6 +18376,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -18346,6 +18496,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -18592,6 +18752,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -18717,6 +18887,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -18836,7 +19016,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -19084,6 +19264,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -19195,6 +19385,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -19305,6 +19505,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -19566,6 +19776,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -19819,6 +20039,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -19931,6 +20161,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -20064,6 +20304,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -20179,7 +20429,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -20290,6 +20540,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -20406,7 +20666,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -20551,6 +20811,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -20666,7 +20936,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -20796,7 +21066,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -20942,7 +21212,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -21074,6 +21344,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -21193,7 +21473,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -21335,7 +21615,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -21477,7 +21757,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -21608,7 +21888,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -21749,7 +22029,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -21881,7 +22161,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -21948,7 +22228,7 @@
     },
     "/forms/{slug}/purchase-invitation": {
       "post": {
-        "description": "Emite o link da ficha de Reforma sem Surto vinculada ao identificador do pedido no Alltius. Quem chama confirma que o pedido está pago antes de emitir. A chave `convite_compra` tem acesso apenas a esta operação e à conta 3. A autorização para acessar o PDF é conferida separadamente.",
+        "description": "Emite o link da ficha de Reforma sem Surto vinculada ao identificador do pedido no Alltius. Quem chama confirma que o pedido está pago antes de emitir. A chave `convite_compra` tem acesso apenas a esta operação por HTTP e à conta 3. Chaves `total` também podem emitir via MCP. Um convite reemitido abre o formulário vazio. Repetir o envio com as respostas e o consentimento originais recupera o mesmo resultado. Uma alteração recebe 409 com o aviso de que a ficha foi recebida. A leitura das respostas e a autorização do PDF seguem os respectivos controles de acesso.",
         "operationId": "issue_purchase_invitation",
         "parameters": [
           {
@@ -22013,7 +22293,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -22115,6 +22395,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -22233,7 +22523,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -22359,6 +22649,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -22492,7 +22792,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -22623,7 +22923,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -22755,7 +23055,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -22930,6 +23230,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "422": {
             "content": {
@@ -23495,7 +23805,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -23617,7 +23927,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -23759,7 +24069,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -23908,7 +24218,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -24046,7 +24356,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -24176,7 +24486,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -24327,7 +24637,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -24471,7 +24781,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -24571,6 +24881,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "429": {
             "content": {
@@ -25104,7 +25424,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "422": {
             "content": {
@@ -25501,7 +25821,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -25604,6 +25924,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -25723,7 +26053,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -25849,6 +26179,16 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
+          },
           "404": {
             "content": {
               "application/json": {
@@ -25968,7 +26308,7 @@
                 }
               }
             },
-            "description": "A chave tem papel `leitura` e a operação pede `total` (`forbidden_role`)."
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {
@@ -26168,6 +26508,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A operação exige um papel que a chave não possui (`forbidden_role`)."
           },
           "404": {
             "content": {

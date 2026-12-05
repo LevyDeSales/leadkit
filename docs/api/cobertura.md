@@ -411,9 +411,19 @@ página delas e estão em ["Chaves de API"](#chaves-de-api).
 
 **Convite da ficha Reforma sem Surto.** A automação que confirma o pagamento chama
 `POST /forms/ficha-reforma-sem-surto/purchase-invitation` com `account_id` e `order_id`
-do pedido no Alltius. Uma chave `convite_compra` pode emitir o convite na conta 3 via HTTP.
-Um link novo para o mesmo pedido aponta para o mesmo vínculo. O LeadKit grava a associação
-quando recebe a resposta válida e mantém a autorização do PDF na política da ficha.
+do pedido no Alltius. A chave de serviço `convite_compra` é exclusiva da API HTTP da conta 3.
+A configuração e a descoberta do MCP usam os papéis `leitura` e `total`, com emissão disponível
+para `total`. A interface administrativa permite criar e revogar a chave. A emissão fica no
+fluxo de pedido pago e nas ferramentas da API e do MCP com o papel exigido. Este recurso é uma
+exceção ao caminho de adicionar ações manuais ao painel.
+
+Um convite reemitido abre o formulário vazio. O LeadKit grava a associação no primeiro envio
+válido. O reenvio com respostas e consentimento originais recupera a mesma submissão e o mesmo
+resultado. Uma tentativa de alterar a ficha recebe 409 e o aviso de que ela já foi recebida.
+O PDF continua sujeito à autorização da ficha.
+O coletor recebe em `leadkit_ficha_rss` o par da conta e do pedido após o commit da ficha, da
+conclusão, da falha, do reprocessamento e da liberação do PDF. Ao reconectar, o coletor
+reconsulta os fatos preservados no banco.
 [Referência #93](https://github.com/LevyDeSales/leadkit/issues/93)
 
 
