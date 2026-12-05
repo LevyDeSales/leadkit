@@ -161,7 +161,7 @@ def test_the_lead_data_option_changes_no_composite_but_adds_the_lead_pdf_beside_
     on = World(tmp_path, lead_data=True)
     reader = World(folder(tmp_path, "leitura"), "leitura", lead_data=True)
 
-    assert set(on.composites) == set(CALLS) and len(on.tools) + len(on.composites) == 98
+    assert set(on.composites) == set(CALLS) and len(on.tools) + len(on.composites) == 99
     assert set(reader.composites) == READS  # a opção não faz nada para a chave `leitura`
     personal = {
         "download_job_pdf",
