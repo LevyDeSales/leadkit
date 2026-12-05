@@ -149,8 +149,11 @@ def get_form(slug: FORM, request: Request) -> FormDetail:
     description=(
         "Emite o link da ficha de Reforma sem Surto vinculada ao identificador do pedido no "
         "Alltius. Quem chama confirma que o pedido está pago antes de emitir. A chave "
-        "`convite_compra` tem acesso apenas a esta operação e à conta 3. "
-        "A autorização para acessar o PDF é conferida separadamente."
+        "`convite_compra` tem acesso apenas a esta operação por HTTP e à conta 3. Chaves "
+        "`total` também podem emitir via MCP. Um convite reemitido abre o formulário vazio. "
+        "Repetir o envio com as respostas e o consentimento originais recupera o mesmo resultado. "
+        "Uma alteração recebe 409 com o aviso de que a ficha foi recebida. A leitura das respostas "
+        "e a autorização do PDF seguem os respectivos controles de acesso."
     ),
     returns="Um link restrito à ficha e o horário de validade.",
     response_model=PurchaseInvitationLink,
