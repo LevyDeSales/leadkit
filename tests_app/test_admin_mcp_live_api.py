@@ -58,7 +58,7 @@ def test_the_contract_the_live_api_serves_generates_the_same_tools_as_the_file(l
 
     assert live.role == "total"
     assert live.tools == {tool.name: tool for tool in expected}
-    assert len(live.tools) == 88
+    assert len(live.tools) == 89
     retry = live.tools["retry_job_persisted_delivery"]
     assert retry.role == "total" and retry.external_effect
     assert retry.annotations["openWorldHint"] is True

@@ -766,9 +766,9 @@ def test_the_declared_errors_follow_what_the_route_is(api: TestClient) -> None:
     def declared(operation_id: str) -> set[str]:
         return {code for code in operation(api, operation_id)["responses"] if code[0] == "4"}
 
-    assert declared("probe_people") == {"401", "422", "429"}  # leitura, sem recurso no caminho
-    assert declared("probe_lead") == {"401", "429"}  # nada a validar: sem 422
-    assert declared("probe_peek") == {"401", "404", "422", "429"}  # um parâmetro no caminho
+    assert declared("probe_people") == {"401", "403", "422", "429"}  # leitura sem recurso no caminho
+    assert declared("probe_lead") == {"401", "403", "429"}  # leitura sem corpo nem parâmetro
+    assert declared("probe_peek") == {"401", "403", "404", "422", "429"}  # parâmetro no caminho
     assert declared("probe_send") == {"401", "403", "422", "429"}  # total
     assert declared("probe_destroy") == {
         "401",

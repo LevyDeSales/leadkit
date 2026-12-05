@@ -70,8 +70,12 @@ def test_a_leitura_key_starts_with_only_the_leitura_tools() -> None:
 
 
 def test_the_lead_data_option_adds_the_lead_pdf_for_a_total_key_only() -> None:
-    assert len(start(FakeApi(new_key(), "total"), lead_data=True).tools) == 93
+    assert len(start(FakeApi(new_key(), "total"), lead_data=True).tools) == 94
     assert len(start(FakeApi(new_key(), "leitura"), lead_data=True).tools) == 43
+
+
+def test_the_purchase_invitation_service_key_cannot_start_mcp() -> None:
+    assert "HTTP" in failure(FakeApi(new_key(), "convite_compra"))
 
 
 def test_the_startup_reads_the_live_contract_and_then_asks_who_the_key_is() -> None:

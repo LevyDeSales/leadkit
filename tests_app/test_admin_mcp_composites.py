@@ -140,9 +140,9 @@ def test_a_total_key_gets_the_five_composites_beside_the_generated_tools(tmp_pat
     world = World(tmp_path)
 
     assert set(world.composites) == set(CALLS)
-    assert len(world.tools) == 88 and set(CALLS).isdisjoint(world.tools)
+    assert len(world.tools) == 89 and set(CALLS).isdisjoint(world.tools)
     assert "render_job_participant_preview" not in world.tools
-    assert len(world.tools) + len(world.composites) == 93
+    assert len(world.tools) + len(world.composites) == 94
     world.close()
 
 
@@ -2440,7 +2440,7 @@ def test_the_server_lists_the_composites_beside_the_generated_tools(tmp_path: Pa
     read_only = protocol(reader, lambda session: session.list_tools()).tools
 
     names = {tool.name for tool in everything}
-    assert len(everything) == 93 and set(CALLS) <= names
+    assert len(everything) == 94 and set(CALLS) <= names
     assert names - set(CALLS) == operation_ids(DOCUMENT) - {
         "export_submissions",
         "export_submission",

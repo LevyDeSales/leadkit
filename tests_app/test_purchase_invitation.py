@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
+import psycopg
 import pytest
 import sqlalchemy as sa
 from admin_api_support import bearer, make_api, new_key, url_of
@@ -50,13 +51,23 @@ def test_only_authenticated_invites_supply_purchase_context(deps, monkeypatch):
     first = client.post("/p/demo", data=payload, follow_redirects=False)
     assert first.status_code == 303
     reissued = purchase_invitation.issue(deps.signer, "demo", order, NOW + timedelta(days=2))
-    replay = client.post("/p/demo", data={**payload, "_idem": reissued}, follow_redirects=False)
-    assert replay.status_code == 303 and replay.headers["location"] == first.headers["location"]
-    conflicting = client.post(
-        "/p/demo", data={**payload, "principal_desafio": "vendas"}, follow_redirects=False
+    fresh_browser = TestClient(app)
+    reopened = fresh_browser.get("/p/demo", params={"invite": reissued})
+    assert reopened.status_code == 200 and "set-cookie" not in reopened.headers
+    assert first.headers["location"].split("?")[0] not in reopened.text
+    conflicting = fresh_browser.post(
+        "/p/demo",
+        data={**payload, "_idem": reissued, "principal_desafio": "vendas"},
+        follow_redirects=False,
     )
     assert conflicting.status_code == 409
-    assert tags(conflicting.text, "input", name="_idem")[0]["value"] == invite
+    assert "Já recebemos uma ficha para este pedido." in conflicting.text
+    assert "location" not in conflicting.headers
+    assert tags(conflicting.text, "input", name="_idem")[0]["value"] == reissued
+    replay = fresh_browser.post(
+        "/p/demo", data={**payload, "_idem": reissued}, follow_redirects=False
+    )
+    assert replay.status_code == 303 and replay.headers["location"] == first.headers["location"]
     forged = client.post("/p/demo", data={**payload, "_idem": invite.replace("-812-", "-813-")})
     assert forged.status_code == 404
     assert (
@@ -108,9 +119,11 @@ def test_pilot_invitation_has_a_key_with_only_its_permission(deps, monkeypatch):
     assert response.status_code == 200
     assert "/p/demo?invite=" in response.json()["url"]
     assert response.headers["cache-control"] == "no-store"
-    assert api.get("/admin/api/v1/jobs", headers=invitation_headers).status_code == 403
-    assert api.get("/admin/api/v1/forms", headers=invitation_headers).status_code == 403
-    assert api.get("/admin/api/v1/me", headers=invitation_headers).status_code == 403
+    contrato = api.get("/admin/api/v1/openapi.json", headers=bearer(manage.key)).json()
+    for recurso in ("/jobs", "/forms", "/me"):
+        recusada = api.get(f"/admin/api/v1{recurso}", headers=invitation_headers)
+        assert recusada.status_code == 403 and recusada.json()["code"] == "forbidden_role"
+        assert "403" in contrato["paths"][recurso]["get"]["responses"]
     assert (
         api.post("/admin/api/v1/api-keys", headers=invitation_headers, json={}).status_code == 403
     )
@@ -119,3 +132,51 @@ def test_pilot_invitation_has_a_key_with_only_its_permission(deps, monkeypatch):
     assert api.post(path, headers=bearer(manage.key), json=other_account).status_code == 200
     with deps.sessions() as session:
         assert session.scalar(sa.select(sa.func.count()).select_from(Submission)) == 0
+
+
+def test_state_changes_publish_after_commit_without_replay(deps, monkeypatch):
+    from app import jobs, pipeline
+
+    monkeypatch.setattr(purchase_invitation, "PILOT_FORM_SLUG", "demo")
+    monkeypatch.setattr(purchase_invitation, "utcnow", lambda: NOW)
+
+    async def trigger(job_id, attempt):
+        return "run-fake"
+
+    order = purchase_invitation.OrderReference(3, 812)
+    invite = purchase_invitation.issue(deps.signer, "demo", order, NOW + timedelta(days=1))
+    client = TestClient(create_app(trigger=trigger))
+    dsn = (
+        deps.sessions.kw["bind"]
+        .url.set(drivername="postgresql")
+        .render_as_string(hide_password=False)
+    )
+    with psycopg.connect(dsn, autocommit=True) as listener:
+        listener.execute("LISTEN leadkit_ficha_rss")
+        response = client.post(
+            "/p/demo", data={**VALID_FORM, "_idem": invite}, follow_redirects=False
+        )
+        assert response.status_code == 303
+        assert [x.payload for x in listener.notifies(timeout=1, stop_after=1)] == ["3:812"]
+        replay = client.post(
+            "/p/demo", data={**VALID_FORM, "_idem": invite}, follow_redirects=False
+        )
+        assert replay.headers["location"] == response.headers["location"]
+        assert list(listener.notifies(timeout=0.1)) == []
+        with deps.sessions.begin() as session:
+            job_id = session.scalar(sa.select(Job.id))
+            assert jobs.claim(session, job_id, 1, "test") == jobs.ClaimResult.PROCEED
+        plan_id, _ = pipeline.generate_plan(deps, job_id, 1)
+        artifact_id, _ = pipeline.render_pdf(deps, job_id, 1, plan_id)
+        assert pipeline.finalize(deps, job_id, 1, artifact_id) == []
+        assert [x.payload for x in listener.notifies(timeout=1, stop_after=1)] == ["3:812"]
+        pipeline.finalize(deps, job_id, 1, artifact_id)
+        assert list(listener.notifies(timeout=0.1)) == []
+        with deps.sessions.begin() as session:
+            assert jobs.reprocess(session, job_id, actor="teste", reason="Nova tentativa") == 2
+            assert list(listener.notifies(timeout=0.1)) == []
+        assert [x.payload for x in listener.notifies(timeout=1, stop_after=1)] == ["3:812"]
+        with deps.sessions() as session:
+            assert jobs.fail(session, job_id, 2, "synthetic", "Falha sintética")
+            session.rollback()
+        assert list(listener.notifies(timeout=0.1)) == []

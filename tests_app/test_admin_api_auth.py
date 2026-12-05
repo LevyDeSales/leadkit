@@ -659,7 +659,11 @@ def test_the_openapi_of_the_api_declares_the_role_the_marks_and_the_bearer_schem
         "create_api_key": ("total", False, True),
         "revoke_api_key": ("total", True, False),
     }
-    assert all(role in ("leitura", "total") for role, _, _ in marks.values())
+    assert {name for name, (role, _, _) in marks.items() if role == "convite_compra"} == {
+        "issue_purchase_invitation"
+    }
+    assert all(role in ("leitura", "total", "convite_compra") for role, _, _ in marks.values())
+    assert all("403" in operation["responses"] for operation in operations)
     scheme = document["components"]["securitySchemes"]["ApiKeyAuth"]
     assert (scheme["type"], scheme["scheme"]) == ("http", "bearer")
     assert all(operation["security"] == [{"ApiKeyAuth": []}] for operation in operations)
