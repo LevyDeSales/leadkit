@@ -1,4 +1,4 @@
-"""Guarda o vínculo factual de um convite verificado com a submissão."""
+"""Vínculo de compra e adoção drenada do piso4 para o novo papel persistido."""
 
 import sqlalchemy as sa
 from alembic import op
@@ -28,6 +28,11 @@ def upgrade():
         "(purchase_account_id IS NOT NULL AND purchase_order_id IS NOT NULL "
         "AND purchase_account_id > 0 AND purchase_order_id > 0)",
     )
+    op.execute("""
+        UPDATE deployment_contract SET minimum_contract = GREATEST(minimum_contract, 4),
+        phase = 'blocked', epoch = NULL, evidence = '{}'::jsonb, attested_at = NULL
+        WHERE id = 1
+    """)
 
 
 def downgrade():
