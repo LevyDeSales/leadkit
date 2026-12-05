@@ -19,7 +19,7 @@ from typing import Any
 import sqlalchemy as sa
 from fastapi import APIRouter, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.routing import APIRoute
 from markupsafe import Markup
 from pydantic import ValidationError
@@ -37,7 +37,7 @@ from app.errors import RetryableError, TerminalError
 from app.forms import FormSpec, InactiveForm, Notices, Screen, UnknownForm
 from app.forms.dates import long_date
 from app.forms.sandbox import TemplateProblem
-from app.handoffs import completion_view
+from app.handoffs import CompletionView, completion_view
 from app.intake import (
     Accepted,
     CaptureAccepted,
@@ -73,6 +73,7 @@ from app.web.jobview import date_br, file_size, progress
 from app.web.templating import templates
 
 ACCESS_COOKIE = "acesso"
+DRAFT_COOKIE = "rascunho_confirmado"
 PUBLIC_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
 STOP_POLLING = 286  # código do HTMX para parar o `hx-trigger="every ..."`
 DOWNLOAD_TTL_SECONDS = 60  # a URL do storage é usada na hora, pelo próprio navegador
@@ -146,12 +147,24 @@ def hide_link_tokens_in_access_log() -> None:
 
 
 def _page(request: Request, name: str, status_code: int = 200, **context: object) -> Response:
-    return templates.TemplateResponse(
+    draft = getattr(request.state, "clear_draft", None)
+    if draft:
+        context["clear_draft"] = draft
+    response = templates.TemplateResponse(
         request, f"public/{name}.html", dict(context), status_code=status_code
     )
+    if draft:
+        _forget_draft_marker(request, response)
+    return response
 
 
 # --- formulário -------------------------------------------------------------------------------
+
+
+def _draft_key(request: Request, spec: FormSpec) -> str:
+    key = f"rascunho:{spec.slug}:{spec.version}"
+    purchase = getattr(request.state, "purchase_reference", None)
+    return f"{key}:{purchase.key}" if purchase else key
 
 
 def _screen_form(
@@ -214,7 +227,8 @@ def _form_page(
         consent_error=errors.get(PRIVACY),
         tracking=post.tracking if post else tracking or {},
         idempotency_key=post.idempotency_key if post else invitation_token or str(uuid.uuid4()),
-        draft_scope=f":{purchase.key}" if purchase else "",
+        draft_key=_draft_key(request, spec),
+        purchase_invitation=bool(purchase),
     )
 
 
@@ -269,6 +283,44 @@ def _grant_access(response: Response, request: Request, job: Job, token: str) ->
     )
 
 
+def _remember_confirmed_draft(request: Request, response: RedirectResponse, spec: FormSpec) -> None:
+    """O próximo GET da confirmação recebe a chave exata do rascunho deste envio."""
+    response.set_cookie(
+        DRAFT_COOKIE,
+        _draft_key(request, spec),
+        max_age=300,
+        path=response.headers["location"],
+        secure=_https(request),
+        httponly=True,
+        samesite="lax",
+    )
+
+
+def _forget_draft_marker(request: Request, response: Response) -> None:
+    response.delete_cookie(
+        DRAFT_COOKIE,
+        path=request.url.path,
+        secure=_https(request),
+        httponly=True,
+        samesite="lax",
+    )
+
+
+def _public_completion(
+    request: Request,
+    spec: FormSpec,
+    completion: CompletionView,
+    headers: dict[str, str] | None = None,
+) -> Response:
+    draft = request.cookies.get(DRAFT_COOKIE)
+    response = HTMLResponse(
+        render_completion(spec, completion=completion, clear_draft=draft), headers=headers
+    )
+    if draft:
+        _forget_draft_marker(request, response)
+    return response
+
+
 @router.post("/p/{slug}")
 async def submit_form(slug: str, request: Request) -> Response:
     raw = await request.form()
@@ -280,6 +332,7 @@ async def submit_form(slug: str, request: Request) -> Response:
             launch_capture_after_commit(request.app, accepted.submission.id)
         response = RedirectResponse(f"/s/{accepted.receipt.public_id}/conclusao", status_code=303)
         _grant_capture_access(response, request, accepted.receipt, accepted.token)
+        _remember_confirmed_draft(request, response, accepted.form)
         return response
     job = accepted.job
     if not accepted.replay:
@@ -289,6 +342,7 @@ async def submit_form(slug: str, request: Request) -> Response:
     suffix = "/conclusao" if accepted.form.completion.mode != "result" else ""
     response = RedirectResponse(f"/d/{job.public_id}{suffix}", status_code=303)
     _grant_access(response, request, job, accepted.token)
+    _remember_confirmed_draft(request, response, accepted.form)
     return response
 
 
@@ -385,16 +439,12 @@ def _submit_form(
     post: FormPost | None = None
     purchase = None
     keys = raw.getlist("_idem")
-    invitations = [
-        value
-        for value in keys
-        if isinstance(value, str) and value.startswith(purchase_invitation.INVITATION_PREFIX)
-    ]
-    if invitations:
-        if len(keys) != 1:
+    markers = raw.getlist("_convite_compra")
+    if markers or any(purchase_invitation.is_invitation_field(value) for value in keys):
+        if len(keys) != 1 or not isinstance(keys[0], str) or (markers and markers != ["1"]):
             return _page(request, "not_found", 404)
         try:
-            purchase = _check_invitation(request, slug, invitations[0])
+            purchase = _check_invitation(request, slug, keys[0])
         except TokenError:
             return _page(request, "not_found", 404)
     key = purchase.key if purchase else f"web:{raw.get('_idem', '')}"
@@ -592,9 +642,7 @@ def completion_page(public_id: str, request: Request) -> Response:
         )
     if spec.completion.mode == "result":
         return RedirectResponse(f"/d/{job.public_id}", status_code=303)
-    from fastapi.responses import HTMLResponse
-
-    return HTMLResponse(render_completion(spec, completion=completion))
+    return _public_completion(request, spec, completion)
 
 
 @router.get("/d/{public_id}")
@@ -606,6 +654,7 @@ def job_page(public_id: str, request: Request) -> Response:
     job = _lead_job(request, deps, public_id)
     if isinstance(job, Response):
         return job
+    request.state.clear_draft = request.cookies.get(DRAFT_COOKIE)
     try:
         details = _details(deps, job)
     except NoPdf:
@@ -720,8 +769,6 @@ def _grant_capture_access(response, request, receipt, token):
 @router.get("/s/{public_id}/conclusao")
 def capture_completion_page(public_id: str, request: Request) -> Response:
     """Recibo histórico sem respostas, contato ou acesso a PDF; troca token por cookie local."""
-    from fastapi.responses import HTMLResponse
-
     from app.models import CaptureReceipt
     from app.tokens import CaptureSigner, TokenError
 
@@ -755,4 +802,4 @@ def capture_completion_page(public_id: str, request: Request) -> Response:
         response = RedirectResponse(f"/s/{public_id}/conclusao", status_code=303, headers=headers)
         _grant_capture_access(response, request, receipt, token)
         return response
-    return HTMLResponse(render_completion(spec, completion=completion), headers=headers)
+    return _public_completion(request, spec, completion, headers)
