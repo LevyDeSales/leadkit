@@ -15,13 +15,21 @@ def _notify(session: Session, account_id: int, order_id: int) -> None:
     session.execute(sa.select(sa.func.pg_notify(CANAL, f"{account_id}:{order_id}")))
 
 
-def notify_submission(session: Session, submission: Submission) -> None:
+def notify_order(
+    session: Session, form_slug: str, account_id: int | None, order_id: int | None
+) -> None:
     if (
-        submission.form_slug == purchase_invitation.PILOT_FORM_SLUG
-        and submission.purchase_account_id is not None
-        and submission.purchase_order_id is not None
+        form_slug == purchase_invitation.PILOT_FORM_SLUG
+        and account_id is not None
+        and order_id is not None
     ):
-        _notify(session, submission.purchase_account_id, submission.purchase_order_id)
+        _notify(session, account_id, order_id)
+
+
+def notify_submission(session: Session, submission: Submission) -> None:
+    notify_order(
+        session, submission.form_slug, submission.purchase_account_id, submission.purchase_order_id
+    )
 
 
 def notify_job(session: Session, job_id: UUID) -> None:

@@ -15,6 +15,7 @@ INVITATION_PREFIX = "lkp1-"
 ORDER_KEY_PREFIX = "purchase:alltius:"
 MAX_ID = 2**63 - 1
 _PAYLOAD = re.compile(r"lkp1-([1-9][0-9]{0,18})-([1-9][0-9]{0,18})-([0-9]{1,10})")
+_VERSIONED_INVITATION = re.compile(r"lkp[0-9]+-[1-9][0-9]*-[1-9][0-9]*-[0-9]+\.")
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,14 @@ def _signer(signer: TokenSigner, slug: str) -> TokenSigner:
 def issue(signer: TokenSigner, slug: str, reference: OrderReference, expires_at: datetime) -> str:
     payload = f"{INVITATION_PREFIX}{reference.account_id}-{reference.order_id}-{int(expires_at.timestamp())}"
     return _signer(signer, slug).issue(payload, 1)
+
+
+def is_invitation_field(value: object) -> bool:
+    """Reconhece o marcador reservado de convites renderizados antes do campo explícito."""
+    if not isinstance(value, str):
+        return False
+    text = value.lstrip()
+    return text.startswith(INVITATION_PREFIX) or bool(_VERSIONED_INVITATION.match(text))
 
 
 def verify(
