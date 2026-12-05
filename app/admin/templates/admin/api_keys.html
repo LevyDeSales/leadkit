@@ -6,7 +6,7 @@
 <div class="page-head">
   <div>
     <h1>Chaves de API</h1>
-    <p>Uma chave deixa um script ou um agente chamar a API do admin no lugar de uma pessoa logada. Cada chave tem um nome e um papel: <strong>leitura</strong> só consulta, e <strong>total</strong> faz tudo o que o admin logado faz. Tudo o que uma chave faz fica na auditoria com o nome dela, <span class="mono">chave:nome</span>.</p>
+    <p>O papel da chave define quais operações um script ou agente pode executar pela API. As alterações ficam na auditoria com o nome da chave.</p>
     <p class="muted">A API fica em <span class="mono">/admin/api/v1</span>. Para testar uma chave nova, chame <span class="mono">GET /admin/api/v1/me</span> com ela no cabeçalho <span class="mono">Authorization</span>. A <a href="{{ page.reference_url }}">referência da API</a> descreve cada operação e deixa testá-la com a chave. Para usar uma chave no Claude, siga o passo a passo de <a href="/admin/mcp">Configurar o MCP</a>.</p>
   </div>
 </div>
