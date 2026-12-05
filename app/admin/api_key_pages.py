@@ -23,10 +23,11 @@ KEYS_URL = "/admin/api-keys"
 DEFAULT_VALIDITY_DAYS = 90
 MAX_VALIDITY_DAYS = 3650  # dez anos: mais que isso é erro de digitação, e estoura a data
 
-ROLE_LABELS = {"leitura": "Leitura", "total": "Total"}
+ROLE_LABELS = {"leitura": "Leitura", "total": "Total", "convite_compra": "Convite de compra"}
 ROLE_HELP = {
     "leitura": "só consulta, e vê configuração, contagens e estados, nunca dado de lead",
     "total": "faz tudo o que o admin logado faz, inclusive criar outras chaves",
+    "convite_compra": "emite convites da ficha Reforma sem Surto para a conta 3 do Alltius",
 }
 STATE_BADGES = {
     "active": Badge("Ativa", "check", "ok"),
