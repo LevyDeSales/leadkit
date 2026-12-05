@@ -198,3 +198,19 @@ processando e removendo testes legados; seu migrador ainda recusa o head desconh
 A remoção do resultado não depende do vínculo: não há FK bloqueante para o teste. O purge novo
 limpa vínculos técnicos em prazo próprio, sem apagar resultados antes da política deles.
 Não use stamp para contornar o guard; siga a cadeia e confira a assinatura estrutural0020.
+
+
+## Vínculo de compra e fronteira0021
+
+A0021 acrescenta o vínculo opcional por conta/pedido/formulário e o papel `convite_compra`.
+O runtime3 não consegue listar esse novo papel, mesmo revogado. O DDL e a elevação para piso4,
+fase bloqueada e epoch/evidência/atestação vazios são confirmados juntos; falha antes do commit
+reverte ambos. O catálogo0021 conserva o delta aditivo existente e os contratos anteriores ficam
+inalterados. Não há nova trava: a transação de migration e o dreno operacional já cercam a transição.
+
+Antes do DDL, interrompa e drene API/worker3 usando o helper existente; depois, Current e
+PreviousSpec devem ser compatíveis4, com evidência e novo epoch antes de habilitar o gate.
+Volta de imagem após0021 exige runtime4, mantendo o schema; rollback antes do avanço do schema
+pode usar runtime3 enquanto schema0020/piso3 persistirem. Veja a
+[sequência de atualização e recuperação](../deploy/swarm/README.md#adoção-do-vínculo-de-compra-com-capacidade4-0021).
+Nenhuma flag ou revogação de chave reduz esse piso.
