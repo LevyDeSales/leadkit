@@ -75,8 +75,9 @@ Tudo o que o painel admin faz, por chave de API com papel.
 
 **Autenticação.** Só `Authorization: Bearer <chave>`: a chave não vai na URL nem em cookie, e a
 sessão do painel não vale em nenhuma operação (ela só abre esta referência e o `openapi.json`). Cada
-operação diz o papel mínimo (`x-required-role`): `leitura` só consulta; `total` faz tudo o que o
-admin logado faz. Toda escrita fica na auditoria em nome da chave (`chave:<nome>`).
+operação declara seu papel em `x-required-role`. `leitura` consulta. `convite_compra` só emite
+convites RSS para a conta 3 pelo HTTP. `total` faz tudo o que o admin logado faz. Um papel sem
+permissão recebe `403 forbidden_role`. Cada escrita fica na auditoria em nome da chave (`chave:<nome>`).
 
 **Erros.** Um formato só, `{"code", "detail"}`, com `errors` (`field`, `message`, `line`) no `422`.
 A resposta nunca traz o valor recebido.

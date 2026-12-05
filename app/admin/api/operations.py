@@ -312,7 +312,7 @@ class OperationRoute(APIRoute):
         """Os erros que toda operação desta forma tem: `401` e `429` sempre, `403` nas `total`, `404`
         nas que têm um recurso no caminho e `422` nas que têm algo a validar (corpo ou parâmetro)."""
         found = {401, 429}
-        if gate.role == "total":
+        if gate.role != "leitura":
             found.add(403)
         if "{" in path:
             found.add(404)
