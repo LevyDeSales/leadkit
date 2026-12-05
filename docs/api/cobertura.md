@@ -422,8 +422,8 @@ válido. O reenvio com respostas e consentimento originais recupera a mesma subm
 resultado. Uma tentativa de alterar a ficha recebe 409 e o aviso de que ela já foi recebida.
 O PDF continua sujeito à autorização da ficha.
 O coletor recebe em `leadkit_ficha_rss` o par da conta e do pedido após o commit da ficha, da
-conclusão, da falha, do reprocessamento e da liberação do PDF. Ao reconectar, o coletor
-reconsulta os fatos preservados no banco.
+conclusão, da falha, do reprocessamento, da liberação e da retenção. Ao reconectar, o coletor
+reconsulta os fatos preservados no banco e confere se a origem ainda contém cada ficha espelhada.
 [Referência #93](https://github.com/LevyDeSales/leadkit/issues/93)
 
 
