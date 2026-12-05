@@ -1547,6 +1547,9 @@ def test_composed_probe_creates_and_replays_both_capabilities_over_http(
     import socket
     from uuid import uuid4
 
+    from alembic import command
+    from alembic.config import Config
+    from conftest import reset_test_schema
     from test_deployment_contract import evidence
 
     from app import deployment_contract
@@ -1574,6 +1577,9 @@ def test_composed_probe_creates_and_replays_both_capabilities_over_http(
     script = tmp_path / "probe.py"
     script.write_text(probe)
     script.chmod(0o600)
+    # Cada variante começa sem os formulários, chaves e vínculos da anterior.
+    reset_test_schema(database_url)
+    command.upgrade(Config(str(ROOT / "app/alembic.ini")), "head")
     engine = make_engine(database_url)
     sessions = make_session_factory(engine)
     with engine.connect() as connection:
