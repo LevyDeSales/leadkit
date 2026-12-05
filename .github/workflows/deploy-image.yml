@@ -245,11 +245,11 @@ jobs:
     runs-on: ubuntu-latest
     # Bootstrap, atualização/rollback e duas stacks somam quase 30 min; reserve margem no runner.
     timeout-minutes: 45
-    # Baselines públicas0/1/2 separadas; todas adotam o candidato3 com pausa comprovada.
+    # Baselines públicas0/1/2/3 separadas; todas adotam o candidato4 com pausa comprovada.
     strategy:
       fail-fast: false
       matrix:
-        adoption_baseline: [pre-projection, contract-one, contract-two]
+        adoption_baseline: [pre-projection, contract-one, contract-two, contract-three]
     env:
       CI_ADOPTION_BASELINE: ${{ matrix.adoption_baseline }}
       DOMAIN: planos.ci.test
@@ -506,16 +506,17 @@ jobs:
                   current = business_snapshot(session)
                   for table, rows in state["history"].items():
                       by_id = {str(row["id"]): row for row in current[table]}
-                      assert all(by_id[str(row["id"])] == row for row in rows)
+                      assert all(all(by_id[str(row["id"])][column] == value
+                                     for column, value in row.items()) for row in rows)
                   if phase == "blocked":
                       row = session.execute(sa.text("SELECT minimum_contract,phase,epoch,evidence,attested_at FROM deployment_contract WHERE id=1")).one()
-                      assert tuple(row) == (3, "blocked", None, {}, None)
+                      assert tuple(row) == (4, "blocked", None, {}, None)
                       try:
-                          assert_contract(session, required=3)
+                          assert_contract(session, required=4)
                       except DeploymentContractError:
                           return
                       raise AssertionError
-                  assert_contract(session, required=3)
+                  assert_contract(session, required=4)
               import httpx
               server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.api.main:app", "--host", "127.0.0.1",
                   "--port", "18080", "--no-access-log", "--log-level", "critical"], cwd="/app",
@@ -637,7 +638,7 @@ jobs:
           PYPROBE
           chmod 600 "$RUNNER_TEMP/continuation-probe.py"
 
-      - name: Rehearse historical bootstrap and drained adoption to contract three
+      - name: Rehearse historical bootstrap and drained adoption to contract four
         run: |
           umask 077
           bootstrap_role=none
@@ -662,6 +663,10 @@ jobs:
               old_sha=ecc009f501d157e3ee246d916e8a13b0cb69e629
               old_schema=0018_journey_events
               old_contract=2 ;;
+            contract-three)
+              old_sha=91f598900f1ba6bd72f95fbd739ed840dd7f0bea
+              old_schema=0020_draft_test_commands
+              old_contract=3 ;;
             *) exit 1 ;;
           esac
           old_image="leadkit:compat-old-${old_sha:0:8}"
@@ -807,7 +812,7 @@ jobs:
           IMAGE="$old_image" STACK="$compat" DOMAIN=compat.ci.test \
             docker stack deploy --detach=false --resolve-image never -c stack.yaml "$compat"
           if [ "$old_contract" -gt 0 ]; then
-            # Cada imagem pública confirma sua capacidade e seu próprio piso antes do DDL3.
+            # Cada imagem pública confirma sua capacidade e seu próprio piso antes do DDL4.
             docker run --rm --network none "$old_image" python -m app.deployment_contract capability \
               | python3 -c 'import json,sys; assert json.load(sys.stdin) == {"contract":int(sys.argv[1])}' "$old_contract"
             env -u DOMAIN -u STACK IMAGE="$old_image" ./deploy.sh > baseline-contract.log 2>&1
@@ -983,7 +988,7 @@ jobs:
           test -e ddl-committed-launcher-failed
           cat before-ddl
           test "$(psql_compat 'select version_num from alembic_version')" = 0021_purchase_reference
-          test "$(psql_compat "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 3:blocked
+          test "$(psql_compat "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 4:blocked
           for role in api worker; do
             bootstrap_role="$role"
             test "$(docker service inspect --format '{{.Spec.Mode.Replicated.Replicas}}' "${compat}_$role")" = 0
@@ -997,10 +1002,10 @@ jobs:
           contract_before=$(psql_compat "select md5(row_to_json(d)::text) from deployment_contract d where id=1")
           : > "$folder/operation-trace"
           if env -u DOMAIN -u STACK PATH="$folder/bin:$PATH" IMAGE="$old_image" ./deploy.sh > refuse-old.log 2>&1; then
-            echo 'Imagem antiga não pode voltar após0019'; exit 1
+            echo 'Imagem antiga não pode voltar após0021'; exit 1
           fi
           test "$(versions)" = "$before"
-          test "$(psql_compat "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 3:blocked
+          test "$(psql_compat "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 4:blocked
           # O rollback explícito também recusa a baseline antes de tag, begin, DDL ou serviço.
           if env -u DOMAIN -u STACK PATH="$folder/bin:$PATH" ROLLBACK=1 IMAGE="$old_image" ./deploy.sh > refuse-old-rollback.log 2>&1; then exit 1; fi
           test "$(versions)" = "$before"
@@ -1014,8 +1019,8 @@ jobs:
           if not observed or any(operation not in allowed for operation in observed):
               raise SystemExit(1)
           PYNOMUTATE
-          if [ "$old_contract" = 2 ]; then
-            # Exercita os entrypoints reais do binário2 contra o piso3, sem trocar serviços.
+          if [ "$old_contract" -ge 2 ]; then
+            # Exercita os entrypoints reais dos binários2/3 contra o piso4, sem trocar serviços.
             docker run --rm -i --network "${compat}_internal" --env-file app.env \
               "$old_identity" python -I - <<'PYREFUSE'
           def verify_refusal():
@@ -1046,7 +1051,7 @@ jobs:
             test "$(psql_compat "select md5(row_to_json(d)::text) from deployment_contract d where id=1")" = "$contract_before"
           fi
           env -u DOMAIN -u STACK IMAGE=gerador-planos:ci ./deploy.sh
-          test "$(psql_compat "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 3:verified
+          test "$(psql_compat "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 4:verified
           candidate=$(docker image inspect --format '{{.Id}}' gerador-planos:ci)
           for role in api worker; do
             bootstrap_role="$role"
@@ -1062,10 +1067,10 @@ jobs:
             "$folder/bin/docker" ci-prove-stopped "$container"
           done < old-containers
           probe "$candidate" create
-          # Imagem distinta de mesmo código3: atualização3→3 e rollback3→3 reais.
+          # Imagem distinta de mesmo código4: atualização4→4 e rollback4→4 reais.
           docker build --quiet --tag leadkit:compat-return - <<'DOCKERFILE'
           FROM gerador-planos:ci
-          LABEL ci.continuation-return="compatible-three"
+          LABEL ci.continuation-return="compatible-four"
           DOCKERFILE
           return_identity=$(docker image inspect --format '{{.Id}}' leadkit:compat-return)
           test "$return_identity" != "$candidate"
@@ -1081,7 +1086,7 @@ jobs:
           before=$(versions)
           env -u DOMAIN -u STACK ROLLBACK=1 IMAGE="$candidate" ./deploy.sh
           test "$(versions)" != "$before"
-          test "$(psql_compat "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 3:verified
+          test "$(psql_compat "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 4:verified
           for role in api worker; do
             for spec in Spec PreviousSpec; do
               reference=$(docker service inspect --format "{{.$spec.TaskTemplate.ContainerSpec.Image}}" "${compat}_$role")
@@ -1091,11 +1096,11 @@ jobs:
               else
                 test "$identity" = "$return_identity"
               fi
-              docker run --rm --network none "$identity" python -m app.deployment_contract capability | python3 -c 'import json,sys; assert json.load(sys.stdin) == {"contract":3}'
+              docker run --rm --network none "$identity" python -m app.deployment_contract capability | python3 -c 'import json,sys; assert json.load(sys.stdin) == {"contract":4}'
               probe "$identity" return
             done
           done
-          echo 'Bootstrap real: saída antesDDL, falha apósDDL, recusa de retorno antigo e recuperação3 comprovadas'
+          echo 'Bootstrap real: saída antesDDL, falha apósDDL, recusa de retorno antigo e recuperação4 comprovadas'
 
       - name: Check that two stack names never share a Traefik name
         run: |
@@ -1451,7 +1456,7 @@ jobs:
                           db = {"task": task, "container": cid, "started": item["started"], "restarts": item["restarts"]}
               if mode in {"verified", "snapshot"}:
                   query = "select minimum_contract || ':' || phase from deployment_contract where id=1"
-                  if docker("exec", db["container"], "sh", "-c", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$1"', "sh", query) != "3:verified": raise ValueError
+                  if docker("exec", db["container"], "sh", "-c", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$1"', "sh", query) != "4:verified": raise ValueError
               print(json.dumps(sorted(fleet, key=lambda row: (row["role"], row["task"])) if mode == "snapshot" else db, sort_keys=True))
           except Exception:
               print("A frota não confirmou identidade, saúde ou contrato do ensaio.", file=sys.stderr)
@@ -1588,7 +1593,7 @@ jobs:
           test -n "$db_before"
           data_before=$(recovery_data)
           test -n "$data_before"
-          test "$(psql_db "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 3:blocked
+          test "$(psql_db "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 4:blocked
           # O wrapper observa o checkpoint real antes de migrate; não substitui o daemon.
           recovery_bin="$RUNNER_TEMP/recovery-bin"
           mkdir -p "$recovery_bin"
@@ -1618,7 +1623,7 @@ jobs:
           test "$(recovery_data)" = "$data_before"
           assert_image gerador-planos:ci-novo
           assert_return_image gerador-planos:ci-novo
-          test "$(psql_db "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 3:verified
+          test "$(psql_db "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 4:verified
           before=$(running)
           IMAGE=gerador-planos:ci-novo ./deploy.sh
           after=$(running)
@@ -1632,7 +1637,7 @@ jobs:
           test "$(recovery_data)" = "$data_before"
           assert_image gerador-planos:ci-novo
           assert_return_image gerador-planos:ci-novo
-          test "$(psql_db "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 3:verified
+          test "$(psql_db "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 4:verified
 
           echo "::group::4. volta para a versão anterior com o banco à frente da imagem"
           # A recuperação terminou com frota saudável, retorno normalizado e contrato3 verificado.
@@ -1652,7 +1657,7 @@ jobs:
           grep -F 'revisão incompatível' "$RUNNER_TEMP/back-sem-rollback.log"
           grep -F 'a imagem não foi atualizada' "$RUNNER_TEMP/back-sem-rollback.log"
           test "$(versions)" = "$before"
-          test "$(psql_db "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 3:blocked
+          test "$(psql_db "select minimum_contract || ':' || phase from deployment_contract where id=1")" = 4:blocked
           ROLLBACK=1 IMAGE=gerador-planos:ci ./deploy.sh > "$RUNNER_TEMP/back.log" 2>&1 || { cat "$RUNNER_TEMP/back.log"; exit 1; }
           cat "$RUNNER_TEMP/back.log"
           grep -F 'sem migrations' "$RUNNER_TEMP/back.log"
