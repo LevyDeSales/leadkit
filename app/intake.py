@@ -31,6 +31,8 @@ from app.consent import (
 )
 from app.forms import FormRegistry, FormSpec, ScoreResult
 from app.models import CaptureReceipt, Job, Lead, Submission, utcnow
+from app.purchase_invitation import ORDER_KEY_PREFIX, OrderReference
+from app.purchase_state import notify_submission
 from app.tokens import CaptureSigner, TokenSigner, new_public_id
 
 logger = logging.getLogger(__name__)
@@ -193,6 +195,7 @@ def accept_submission(
     forms: FormRegistry | None = None,
     cipher=None,
     source: ConsentSource = "public_api_declaration",
+    purchase: OrderReference | None = None,
 ) -> Accepted | CaptureAccepted:
     """Levanta `pydantic.ValidationError` (respostas inválidas, ou autorização de marketing por um
     canal que o formulário não pede), `ConsentTextMismatch`, `IdempotencyConflict`,
@@ -203,9 +206,22 @@ def accept_submission(
     não cria pedido nem conta como envio."""
     from app.integration_readiness import configuration_lock
 
+    if purchase is not None:
+        if idempotency_key != purchase.key:
+            raise IdempotencyConflict
+    elif idempotency_key.startswith(ORDER_KEY_PREFIX):
+        raise IdempotencyConflict
+
     configuration_lock(session, shared=True)
     _lock_submission(session, spec.slug, idempotency_key)
     existing = _find_submission(session, spec.slug, idempotency_key)
+    if (
+        purchase is not None
+        and existing is not None
+        and (existing.purchase_account_id, existing.purchase_order_id)
+        != (purchase.account_id, purchase.order_id)
+    ):
+        raise IdempotencyConflict
     if existing is not None and forms is not None:
         spec = forms.get(spec.slug, existing.form_version_number)
     answers = spec.answers_model.model_validate(body.answers)
@@ -244,6 +260,8 @@ def accept_submission(
                 form_version=spec.version,
                 form_version_number=spec.version_number,
                 idempotency_key=idempotency_key,
+                purchase_account_id=purchase.account_id if purchase else None,
+                purchase_order_id=purchase.order_id if purchase else None,
                 answers=answers_json,
                 consent=record(body.consent, now, source),
                 tracking=tracking,
@@ -253,6 +271,7 @@ def accept_submission(
             )
             session.add(submission)
             session.flush()
+            notify_submission(session, submission)
             if spec.generation == "none":
                 from app.capture_deliveries import enqueue
 

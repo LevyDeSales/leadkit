@@ -203,6 +203,8 @@ passa a baixar outros bytes com outro hash. Uma entrega de webhook ainda pendent
 anterior é recusada com código seguro, sem enviar conteúdo antigo como atual. O mapeamento Baserow
 continua sendo por pedido/submissão, sem documento/hash de plano; apenas seu link fixa a tentativa
 observada na montagem da linha. Isso não cria controle de ordem de eventos nem altera o upsert.
+Após a retenção remover o PDF, o reenvio interno conserva os demais fatos da entrega e traz `null`
+nos links do job e do PDF.
 URLs diretas de storage já emitidas conservam a validade original; esta mudança não revoga URLs
 pré-assinadas anteriores nem cópias já baixadas.
 

@@ -86,6 +86,8 @@ async def _role(client: ApiClient, me: ToolSpec) -> str:
         role = json.loads(response.content).get("role")
     except (ValueError, AttributeError):
         role = None
+    if role == catalog.PURCHASE_INVITATION:
+        raise StartupError("A chave de convite usa exclusivamente a API HTTP.")
     if role not in catalog.ROLES:
         raise StartupError("A API não disse o papel da chave (`role` em /me).")
     return str(role)

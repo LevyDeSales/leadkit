@@ -457,7 +457,7 @@ def exercise(folder, stack, current, previous, scratch, *, cutpoint):
     before_db = database(stack)
     reader = recovery.Recovery(client, current, previous, folder / "recovery-probe.json")
     state = reader.state()
-    assert state["phase"] == "verified" and state["minimum_contract"] == 3
+    assert state["phase"] == "verified" and state["minimum_contract"] == 4
     normal = run(str(folder / "deploy.sh"), env={**os.environ, "IMAGE": current}, optional=True)
     assert normal.returncode != 0 and reader.state() == state and runtime(stack) == initial
     # Proxy de CLI real, limitado à janela de recuperação: nunca grava argv/env.
@@ -559,8 +559,8 @@ raise SystemExit(rollout.main())
                 "same_tasks": True,
                 "stale_cas_refused": True,
                 "reentry": True,
-                "schema": "0020_draft_test_commands",
-                "floor": 3,
+                "schema": "0021_purchase_reference",
+                "floor": state["minimum_contract"],
             }
         )
     )

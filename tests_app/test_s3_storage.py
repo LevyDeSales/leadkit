@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
 import boto3
 import pytest
@@ -20,12 +21,14 @@ from botocore.stub import Stubber
 from conftest import record_webhook
 from fastapi.testclient import TestClient
 from moto import mock_aws
+from test_deployment_contract import evidence
 from test_pipeline import run_until_finalize
 
 from app import pipeline, retention
 from app.adapters.pdf import minimal_pdf
 from app.adapters.s3_storage import S3Storage
 from app.api.main import create_app
+from app.deployment_contract import BINARY_CONTRACT, attest_rollout, begin_rollout
 from app.deps import Deps, build_storage
 from app.errors import FailureCode, RetryableError, TerminalError
 from app.models import Job, utcnow
@@ -68,6 +71,19 @@ def bucket() -> Iterator[Any]:
             Bucket=BUCKET, CreateBucketConfiguration={"LocationConstraint": REGION}
         )
         yield client
+
+
+@pytest.fixture
+def contrato_webhook_verificado(deps: Deps) -> Iterator[None]:
+    epoch = uuid4()
+    with deps.sessions.begin() as session:
+        begin_rollout(session, epoch=epoch)
+        attest_rollout(session, epoch=epoch, evidence=evidence(contract=BINARY_CONTRACT))
+    try:
+        yield
+    finally:
+        with deps.sessions.begin() as session:
+            begin_rollout(session, epoch=uuid4())
 
 
 def test_s3_mode_stores_the_pdf_in_the_bucket_with_its_content_type(bucket: Any) -> None:
@@ -259,7 +275,9 @@ def test_lead_pdf_link_redirects_to_a_short_presigned_download(deps: Deps, bucke
     )
 
 
-def test_webhook_payload_carries_a_24h_direct_link_to_the_same_pdf(deps: Deps, bucket: Any) -> None:
+def test_webhook_payload_carries_a_24h_direct_link_to_the_same_pdf(
+    deps: Deps, bucket: Any, contrato_webhook_verificado: None
+) -> None:
     deps.storage = S3Storage.from_settings(s3_settings())
     webhook = record_webhook(deps)
     _, deliveries = run_until_finalize(deps)
@@ -267,7 +285,8 @@ def test_webhook_payload_carries_a_24h_direct_link_to_the_same_pdf(deps: Deps, b
     pipeline.deliver(deps, deliveries[0])
 
     pdf = webhook.calls[0][2]["pdf"]
-    assert pdf["url"].startswith("http://testserver/v1/jobs/")  # o link estável segue no app
+    assert pdf["url"].startswith("http://testserver/i/jobs/")
+    assert "k" in parse_qs(urlsplit(pdf["url"]).query)
     assert pdf["direct_url_expires_in"] == 86400
     assert parse_qs(urlsplit(pdf["direct_url"]).query)["X-Amz-Expires"] == ["86400"]
     download = requests.get(pdf["direct_url"], timeout=5)
@@ -275,7 +294,7 @@ def test_webhook_payload_carries_a_24h_direct_link_to_the_same_pdf(deps: Deps, b
 
 
 def test_retention_empties_the_bucket_and_a_later_delivery_has_no_direct_link(
-    deps: Deps, bucket: Any
+    deps: Deps, bucket: Any, contrato_webhook_verificado: None
 ) -> None:
     deps.storage = S3Storage.from_settings(s3_settings())
     webhook = record_webhook(deps)
@@ -285,8 +304,11 @@ def test_retention_empties_the_bucket_and_a_later_delivery_has_no_direct_link(
     pipeline.deliver(deps, deliveries[0])  # reenvio feito semanas depois
 
     assert report.pdfs_deleted == 1 and bucket.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 0
-    pdf = webhook.calls[0][2]["pdf"]
+    payload = webhook.calls[0][2]
+    pdf = payload["pdf"]
     assert (pdf["direct_url"], pdf["direct_url_expires_in"]) == (None, None)
+    assert pdf["url"] is None
+    assert payload["job"]["status_url"] is None and payload["job"]["page_url"] is None
 
 
 @pytest.mark.parametrize(

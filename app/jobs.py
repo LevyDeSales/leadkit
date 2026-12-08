@@ -20,6 +20,7 @@ from app.models import (
     WebhookDestination,
     utcnow,
 )
+from app.purchase_state import notify_job
 
 
 class ClaimResult(StrEnum):
@@ -70,7 +71,7 @@ def set_run_id(session: Session, job_id: uuid.UUID, attempt: int, run_id: str) -
 
 
 def complete(session: Session, job_id: uuid.UUID, attempt: int) -> bool:
-    return _update(
+    updated = _update(
         session,
         job_id,
         Job.attempt == attempt,
@@ -79,10 +80,13 @@ def complete(session: Session, job_id: uuid.UUID, attempt: int) -> bool:
         stage="completed",
         completed_at=utcnow(),
     )
+    if updated:
+        notify_job(session, job_id)
+    return updated
 
 
 def fail(session: Session, job_id: uuid.UUID, attempt: int, code: str, detail: str) -> bool:
-    return _update(
+    updated = _update(
         session,
         job_id,
         Job.attempt == attempt,
@@ -92,6 +96,9 @@ def fail(session: Session, job_id: uuid.UUID, attempt: int, code: str, detail: s
         failure_code=code,
         failure_detail=detail[:500],
     )
+    if updated:
+        notify_job(session, job_id)
+    return updated
 
 
 def reprocess(
@@ -148,6 +155,7 @@ def reprocess(
             },
         )
     )
+    notify_job(session, job_id)
     return new_attempt
 
 

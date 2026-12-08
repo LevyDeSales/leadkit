@@ -241,7 +241,7 @@ try:
         evidence_hash = None
         evidence_scope = None
         if row["phase"] == "verified":
-            evidence = _validate_evidence(row["evidence"], required=3)
+            evidence = _validate_evidence(row["evidence"], required=row["minimum_contract"])
             evidence_hash = hashlib.sha256(json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
             valid = True
             evidence_scope = {"stack": evidence["stack"], "node": evidence["node_id"], "images": [evidence["services"][role]["image"] for role in ("api", "worker")]}
@@ -314,11 +314,12 @@ class Recovery:
                 "evidence_hash",
                 "evidence_scope",
             }
-            or value["schema"] != "0020_draft_test_commands"
+            or value["schema"] not in {"0020_draft_test_commands", "0021_purchase_reference"}
             or type(value["minimum_contract"]) is not int
-            or value["minimum_contract"] != 3
+            or value["minimum_contract"]
+            != {"0020_draft_test_commands": 3, "0021_purchase_reference": 4}.get(value["schema"])
         ):
-            raise RolloutError("A recuperação exige schema0020 e piso3 comprovados.")
+            raise RolloutError("A recuperação exige schema compatível e seu piso comprovados.")
         return value
 
     def load(self):
@@ -488,7 +489,9 @@ class Recovery:
             or value["attested_at"] is not None
             or value["evidence_valid"] is not False
         ):
-            raise RolloutError("O gate não confirma piso3/blocked e epoch próprio; não atualize.")
+            raise RolloutError(
+                "O gate não confirma piso compatível/blocked e epoch próprio; não atualize."
+            )
 
     def public_endpoint(self, service, projected, cli):
         """Confere apenas o endpoint público suportado: VIP sem portas publicadas."""
@@ -773,9 +776,9 @@ class Recovery:
         self.engine = EngineUnix(r)
         r.node = self.engine.node
         r.target = self.current
-        r.floor = 3
-        if self.engine.image(self.current) != self.current or r.capability(self.current) != 3:
-            raise RolloutError("A Current precisa comprovar capacidade3 exata.")
+        if self.engine.image(self.current) != self.current:
+            raise RolloutError("A Current precisa comprovar sua identidade imutável.")
+        current_contract = r.capability(self.current)
         alias = "leadkit-local:" + self.current.removeprefix("sha256:")
         try:
             if self.engine.image(alias) != self.current:
@@ -785,6 +788,11 @@ class Recovery:
                 "O alias da Current não está preservado; confira os bytes antes de begin."
             ) from None
         status = self.state()
+        r.floor = status["minimum_contract"]
+        if current_contract != r.floor:
+            raise RolloutError(
+                "A Current precisa comprovar a capacidade exata do schema; nada foi alterado."
+            )
         baseline = self.snapshot()
         self.receipt = self.load()
         if self.receipt is None:

@@ -207,6 +207,20 @@ def test_many_closed_css_addresses_are_read_in_linear_time(many: str) -> None:
     assert took(lambda: resource_problems(html, "", preview=html)) < MAX_SECONDS
 
 
+def test_repeated_resource_checks_keep_the_policy_and_each_line() -> None:
+    url = "https://example.test/recurso.png"
+    img = f'<img src="{url}">'
+    css = f"url('{url}')\nurl('{url}')"
+
+    problems = resource_problems(img, css, preview=img)
+
+    assert [(problem.path, problem.line) for problem in problems] == [
+        ("pdf.html", 1),
+        ("pdf.css", 1),
+        ("pdf.css", 2),
+    ]
+
+
 def test_the_addresses_of_a_css_are_still_read_after_the_change() -> None:
     css = (
         "a { background: url( 'https://example.test/a.png' ) }\n"

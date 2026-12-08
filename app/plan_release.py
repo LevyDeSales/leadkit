@@ -31,6 +31,7 @@ from app.models import (
     utcnow,
 )
 from app.pdf_availability import artifact_availability
+from app.purchase_state import notify_submission
 
 
 class ReleaseRefused(Exception):
@@ -328,6 +329,7 @@ def release_pdf(
         )
     )
     session.flush()
+    notify_submission(session, submission)
     return _result(session, job, release, replay=False)
 
 

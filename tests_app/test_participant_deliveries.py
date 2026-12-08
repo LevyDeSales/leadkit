@@ -11,7 +11,7 @@ from test_deployment_contract import evidence
 from test_plan_projections import SENTINEL
 
 from app import destinations, pipeline
-from app.deployment_contract import attest_rollout, begin_rollout
+from app.deployment_contract import BINARY_CONTRACT, attest_rollout, begin_rollout
 from app.errors import RetryableError
 from app.models import Delivery, Plan
 
@@ -21,7 +21,7 @@ def enabled(deps):
     epoch = uuid4()
     with deps.sessions.begin() as session:
         begin_rollout(session, epoch=epoch)
-        attest_rollout(session, epoch=epoch, evidence=evidence(contract=3))
+        attest_rollout(session, epoch=epoch, evidence=evidence(contract=BINARY_CONTRACT))
     try:
         yield
     finally:

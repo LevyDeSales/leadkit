@@ -23,13 +23,9 @@
     }
   }
 
-  // Página do pedido: o envio deu certo, o rascunho deste formulário sai do aparelho.
+  // A confirmação conhece a chave de armazenamento do rascunho que acabou de ser enviado.
   const sent = document.body.dataset.clearDraft;
-  if (sent && store) {
-    Object.keys(store)
-      .filter((key) => key.startsWith(`${PREFIX}${sent}:`))
-      .forEach((key) => store.removeItem(key));
-  }
+  if (sent && store) store.removeItem(sent);
 
   if (!form) return;
   const steps = [...form.querySelectorAll("[data-step]")];
