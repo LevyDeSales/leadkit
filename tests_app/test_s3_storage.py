@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
 import boto3
 import pytest
@@ -20,12 +21,14 @@ from botocore.stub import Stubber
 from conftest import record_webhook
 from fastapi.testclient import TestClient
 from moto import mock_aws
+from test_deployment_contract import evidence
 from test_pipeline import run_until_finalize
 
 from app import pipeline, retention
 from app.adapters.pdf import minimal_pdf
 from app.adapters.s3_storage import S3Storage
 from app.api.main import create_app
+from app.deployment_contract import BINARY_CONTRACT, attest_rollout, begin_rollout
 from app.deps import Deps, build_storage
 from app.errors import FailureCode, RetryableError, TerminalError
 from app.models import Job, utcnow
@@ -277,16 +280,27 @@ def test_webhook_payload_carries_a_24h_direct_link_to_the_same_pdf(deps: Deps, b
 def test_retention_empties_the_bucket_and_a_later_delivery_has_no_direct_link(
     deps: Deps, bucket: Any
 ) -> None:
-    deps.storage = S3Storage.from_settings(s3_settings())
-    webhook = record_webhook(deps)
-    _, deliveries = run_until_finalize(deps)
+    epoch = uuid4()
+    with deps.sessions.begin() as session:
+        begin_rollout(session, epoch=epoch)
+        attest_rollout(session, epoch=epoch, evidence=evidence(contract=BINARY_CONTRACT))
+    try:
+        deps.storage = S3Storage.from_settings(s3_settings())
+        webhook = record_webhook(deps)
+        _, deliveries = run_until_finalize(deps)
 
-    report = retention.purge_expired(deps, now=utcnow() + timedelta(days=31))  # só o PDF saiu
-    pipeline.deliver(deps, deliveries[0])  # reenvio feito semanas depois
+        report = retention.purge_expired(deps, now=utcnow() + timedelta(days=31))  # só o PDF saiu
+        pipeline.deliver(deps, deliveries[0])  # reenvio feito semanas depois
 
-    assert report.pdfs_deleted == 1 and bucket.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 0
-    pdf = webhook.calls[0][2]["pdf"]
-    assert (pdf["direct_url"], pdf["direct_url_expires_in"]) == (None, None)
+        assert report.pdfs_deleted == 1 and bucket.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 0
+        payload = webhook.calls[0][2]
+        pdf = payload["pdf"]
+        assert (pdf["direct_url"], pdf["direct_url_expires_in"]) == (None, None)
+        assert pdf["url"] is None
+        assert payload["job"]["status_url"] is None and payload["job"]["page_url"] is None
+    finally:
+        with deps.sessions.begin() as session:
+            begin_rollout(session, epoch=uuid4())
 
 
 @pytest.mark.parametrize(

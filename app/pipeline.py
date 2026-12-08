@@ -482,7 +482,11 @@ def build_payload(session: Any, deps: Deps, delivery: Delivery) -> dict[str, Any
         if not delivery_eligible(session, delivery, job=job):
             raise TerminalError(FailureCode.DELIVERY_REJECTED, "entrega não elegível")
     plan = session.get_one(Plan, artifact.plan_id)
-    links = lead_links(deps, job, pdf_attempt=artifact.version)
+    links = (
+        lead_links(deps, job, pdf_attempt=artifact.version)
+        if artifact.purged_at is None
+        else {"status_url": None, "page_url": None, "pdf_url": None}
+    )
     if delivery.audience == "internal":
         try:
             assert_contract(session, required=2)
@@ -510,15 +514,16 @@ def build_payload(session: Any, deps: Deps, delivery: Delivery) -> dict[str, Any
                 )
             ):
                 raise TerminalError(FailureCode.DELIVERY_REJECTED, "receptor interno indisponível")
-            links = internal_links(
-                session,
-                deps,
-                job,
-                artifact,
-                receiver_kind="webhook",
-                receiver_id=receiver.id,
-                receiver_version=receiver.version,
-            )
+            if artifact.purged_at is None:
+                links = internal_links(
+                    session,
+                    deps,
+                    job,
+                    artifact,
+                    receiver_kind="webhook",
+                    receiver_id=receiver.id,
+                    receiver_version=receiver.version,
+                )
     direct_ttl = min(
         int(DIRECT_URL_TTL.total_seconds()),
         max(0, int((job.expires_at - utcnow()).total_seconds())),

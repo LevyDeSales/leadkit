@@ -25,7 +25,6 @@ execução, e o adaptador o recusa.
 from __future__ import annotations
 
 import re
-from bisect import bisect_left
 from collections.abc import Collection, Mapping
 from html.parser import HTMLParser
 from typing import Any
@@ -76,14 +75,17 @@ def _outside(address: str) -> bool:
 
 def _css_addresses(css: str) -> list[tuple[str, int]]:
     """Os endereços de `url(...)` e `@import` de um CSS, com a linha (a partir de 1) em que cada um
-    começa. A linha sai de uma busca nas posições das quebras, feitas uma vez: contar as quebras desde
-    o começo a cada endereço faria 40 mil `url(a)` levarem vários segundos."""
-    breaks = [position for position, char in enumerate(css) if char == "\n"]
+    começa. Cada padrão percorre as posições em ordem e conta só as quebras desde o endereço anterior."""
     found = []
     for pattern in (_URL, _IMPORT):
+        previous = 0
+        line = 1
         for match in pattern.finditer(css):
-            address = next((group for group in match.groups() if group is not None), "")
-            found.append((address, bisect_left(breaks, match.start()) + 1))
+            position = match.start()
+            line += css.count("\n", previous, position)
+            previous = position
+            address = next(filter(None, match.groups()), "")
+            found.append((address, line))
     return sorted(found, key=lambda item: item[1])
 
 
@@ -174,18 +176,20 @@ def resource_problems(
     `assets`, só o formato do nome é conferido), no PDF, no CSS e na prévia da página de resultado
     (`preview`). Com a linha, na ordem em que aparecem."""
     problems: list[Problem] = []
+    messages: dict[tuple[str, bool], str | None] = {}
     for path, addresses, check_outside in (
         ("pdf.html", _html_addresses(html), True),
         ("pdf.css", _css_addresses(css), True),
         ("preview", _html_addresses(preview), False),
     ):
         for address, line in addresses:
-            if asset_name(address) is not None:
-                message = _image_problem(address, assets)
-            elif check_outside and _outside(address):
-                message = OUTSIDE
-            else:
-                message = None
+            key = (address, check_outside)
+            if key not in messages:
+                if asset_name(address) is not None:
+                    messages[key] = _image_problem(address, assets)
+                else:
+                    messages[key] = OUTSIDE if check_outside and _outside(address) else None
+            message = messages[key]
             if message is not None:
                 problems.append(Problem(path, message, line))
     return problems
