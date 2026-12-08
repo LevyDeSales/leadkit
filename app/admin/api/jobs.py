@@ -769,7 +769,9 @@ async def release_job_pdf(
             else "state_conflict"
         )
         raise ApiError(
-            code, "A liberação foi recusada.", errors=[ErrorItem("reason_code", error.code)]
+            code,
+            "A liberação foi recusada.",
+            errors=[ErrorItem(field="reason_code", message=error.code)],
         ) from None
     return ReleasedJobPdf.of(done)
 

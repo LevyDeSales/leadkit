@@ -12,7 +12,7 @@ from test_intake import submit
 
 from app import deployment_contract, jobs, pipeline, purchase_invitation
 from app.forms.stored import import_definition
-from app.models import Artifact, DeploymentContract, Job, PlanRelease, Submission
+from app.models import Artifact, Delivery, DeploymentContract, Job, PlanRelease, Submission
 from app.plan_release import ReleasePdfCommand, ReleaseRefused, participant_access, release_pdf
 
 
@@ -263,6 +263,29 @@ def test_admin_release_requires_total_confirmation_and_replays_without_dispatch(
     assert safe.json()["release"]["state"] == "released"
     assert safe.json()["release"]["released_at"] == first.json()["occurred_at"]
     assert safe.json()["lead_data"] is None
+
+
+@pytest.mark.parametrize("manual_pdf", [["plano.liberado"]], indirect=True)
+def test_admin_release_refuses_an_incompatible_attempt_without_writing(
+    deps, manual_pdf, api_client
+):
+    job_id, artifact_id = manual_pdf
+    with deps.sessions() as session:
+        public_id = session.get_one(Job, job_id).public_id
+
+    body = command_for(artifact_id).model_dump(mode="json")
+    body["expected_attempt"] += 1
+    response = api_client("total").post(f"/admin/api/v1/jobs/{public_id}/release", json=body)
+
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "state_conflict"
+    assert response.json()["errors"] == [
+        {"field": "reason_code", "message": "state_conflict", "line": None}
+    ]
+    with deps.sessions() as session:
+        assert session.scalar(sa.select(PlanRelease.id).where(PlanRelease.job_id == job_id)) is None
+        assert session.scalar(sa.select(Delivery.id).where(Delivery.job_id == job_id)) is None
+    assert deps.webhook.calls == []
 
 
 def test_release_operation_is_available_to_mcp_without_lead_data_opt_in():
