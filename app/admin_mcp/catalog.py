@@ -33,13 +33,13 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
-from app.api_roles import API_KEY_ROLES, PURCHASE_INVITATION, allows
-
 # Operações que ficam fora do catálogo de propósito: `operation_id` -> o motivo. **Começa vazia**: uma
 # exceção exige uma edição deliberada aqui, com o motivo, e a revisão a vê.
 EXCEPTIONS: Mapping[str, str] = {}
 
 ROLES = ("leitura", "total")
+PURCHASE_INVITATION = "convite_compra"
+OPENAPI_ROLES = (*ROLES, PURCHASE_INVITATION)
 HTTP_METHODS = ("get", "put", "post", "delete", "patch")
 REF_PREFIX = "#/components/schemas/"
 DEFS_PREFIX = "#/$defs/"
@@ -272,7 +272,7 @@ def select(tools: Iterable[ToolSpec], *, role: str, lead_data: bool) -> list[Too
     show_lead_data = lead_data and role == "total"
     chosen = []
     for tool in tools:
-        if not allows(role, tool.role):
+        if role != "total" and tool.role != role:
             continue
         if tool.lead_data and not show_lead_data:
             if tool.lead_data_required:
@@ -301,7 +301,7 @@ def _tool(
     components: Mapping[str, Any],
 ) -> ToolSpec:
     role = operation.get("x-required-role")
-    if role not in API_KEY_ROLES:
+    if role not in OPENAPI_ROLES:
         raise CatalogError(f"`x-required-role` inválido: {role!r}")
     properties: dict[str, Any] = {}
     required: list[str] = []

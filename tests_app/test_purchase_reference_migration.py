@@ -92,9 +92,9 @@ def test_failed_purchase_upgrade_preserves_previous_schema_and_return_policy(dat
 def test_original_runtime_three_refuses_purchase_key_before_startup(
     deps, monkeypatch, tmp_path, revoked, runtime
 ):
-    # Usa o guard exato da base; não simula seu limite alterando uma constante do head.
+    # Usa o guard exato da base publicada do PR, antes da migração0021.
     source = subprocess.check_output(
-        ["git", "show", "9c733c61c53db136599f5c0792bced83e7b002e9:app/deployment_contract.py"]
+        ["git", "show", "91f598900f1ba6bd72f95fbd739ed840dd7f0bea:app/deployment_contract.py"]
     )
     path = tmp_path / "previous_deployment_contract.py"
     path.write_bytes(source)

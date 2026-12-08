@@ -209,7 +209,7 @@ def test_pilot_invitation_has_a_key_with_only_its_permission(deps, monkeypatch):
     assert "/p/demo?invite=" in response.json()["url"]
     assert response.headers["cache-control"] == "no-store"
     contrato = api.get("/admin/api/v1/openapi.json", headers=bearer(manage.key)).json()
-    for recurso in ("/jobs", "/forms", "/me"):
+    for recurso in ("/jobs", "/forms", "/me", "/audit-log"):
         recusada = api.get(f"/admin/api/v1{recurso}", headers=invitation_headers)
         assert recusada.status_code == 403 and recusada.json()["code"] == "forbidden_role"
         assert "403" in contrato["paths"][recurso]["get"]["responses"]
