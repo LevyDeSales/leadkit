@@ -1,6 +1,7 @@
 """As chaves de API do admin: criar, conferir um `Authorization: Bearer`, revogar e listar.
 
-Uma chave tem nome e papel (`leitura` só consulta; `total` faz tudo o que o admin logado faz). A
+Uma chave tem nome e papel. `leitura` consulta, `convite_compra` emite convites vinculados e
+`total` faz tudo o que o admin logado faz. A
 página `/admin/api-keys` e a API (`/admin/api/v1`) criam e revogam; a API usa `authenticate` em cada
 chamada.
 
@@ -53,7 +54,11 @@ import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import API_KEY_ROLES, ApiKey, AuditLog, utcnow
+from app.api_roles import (
+    API_KEY_ROLES,
+    allows,  # noqa: F401 — interface usada por outras operações
+)
+from app.models import ApiKey, AuditLog, utcnow
 
 PREFIX = "gp_"
 KEY_ID_BYTES = 4  # 8 caracteres hexadecimais
@@ -79,7 +84,7 @@ NAME_TAKEN = (
     "Já existe uma chave com este nome. O nome de uma chave não se repete nem se reaproveita, nem "
     "o de uma chave revogada: a auditoria cita a chave por ele."
 )
-ROLE_UNKNOWN = "Escolha o papel da chave: leitura ou total."
+ROLE_UNKNOWN = "Escolha o papel da chave."
 EXPIRES_IN_THE_PAST = "A validade tem de ser no futuro."
 AUTH_MESSAGES = {
     "invalid_credentials": "Chave de API inválida ou ausente.",
@@ -88,9 +93,6 @@ AUTH_MESSAGES = {
 }
 
 State = Literal["active", "expired", "revoked"]
-# Do papel de menos poder para o de mais (a ordem de `API_KEY_ROLES`): `total` faz tudo o que `leitura`
-# faz. A API pede o papel mínimo de cada operação e pergunta a `allows`.
-_ROLE_RANK = {role: rank for rank, role in enumerate(API_KEY_ROLES)}
 
 
 class KeyRefused(Exception):
@@ -161,14 +163,6 @@ class CreatedKey:
 
     info: KeyInfo
     key: str = field(repr=False)  # o segredo não vai a um repr, log de depuração nem traceback
-
-
-def allows(role: str, required: str) -> bool:
-    """Se uma chave de papel `role` pode o que pede o papel mínimo `required`. Um papel que o serviço
-    não conhece não pode nada (negado por padrão); um `required` desconhecido é erro de quem chama."""
-    if required not in _ROLE_RANK:
-        raise ValueError(f"papel desconhecido: {required!r}")
-    return role in _ROLE_RANK and _ROLE_RANK[role] >= _ROLE_RANK[required]
 
 
 def format_key(key_id: str, secret: str) -> str:

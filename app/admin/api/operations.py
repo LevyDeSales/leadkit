@@ -235,7 +235,7 @@ class OperationRoute(APIRoute):
                 "admin pede `requires('leitura')` ou `requires('total')` (negado por padrão); "
                 "declare-a com `OperationRouter.operation`."
             )
-        missing = sorted(self._errors_of(path, gate) - set(self.responses))
+        missing = sorted(self._errors_of(path) - set(self.responses))
         if missing:
             # O que a rota é só se sabe depois de montada (os parâmetros e o corpo saem da função e
             # das dependências dela), mas as respostas entram na montagem: monta-se de novo, com elas.
@@ -308,12 +308,9 @@ class OperationRoute(APIRoute):
                     return name
         return ""
 
-    def _errors_of(self, path: str, gate: RoleGate) -> set[int]:
-        """Os erros que toda operação desta forma tem: `401` e `429` sempre, `403` nas `total`, `404`
-        nas que têm um recurso no caminho e `422` nas que têm algo a validar (corpo ou parâmetro)."""
-        found = {401, 429}
-        if gate.role == "total":
-            found.add(403)
+    def _errors_of(self, path: str) -> set[int]:
+        """Toda operação autentica e confere o papel. Caminho e entrada acrescentam seus erros."""
+        found = {401, 403, 429}
         if "{" in path:
             found.add(404)
         if self.body_field is not None or _parameters(self.dependant):

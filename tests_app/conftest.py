@@ -356,7 +356,7 @@ def database_url() -> str:
         with engine.connect() as connection:
             assert connection.exec_driver_sql(
                 "SELECT version_num FROM alembic_version"
-            ).scalars().all() == ["0020_draft_test_commands"]
+            ).scalars().all() == ["0021_purchase_reference"]
     finally:
         engine.dispose()
     return TEST_DATABASE_URL

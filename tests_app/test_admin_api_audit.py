@@ -782,7 +782,5 @@ def test_list_audit_log_is_a_plain_read_in_the_file_and_in_the_matrix() -> None:
         "actor",
         "action",
     }
-    assert {"401", "422", "429", "200"} <= set(operation["responses"])
-    assert not {"403", "404", "409"} & set(
-        operation["responses"]
-    )  # nem papel, nem recurso, nem versão
+    assert {"401", "403", "422", "429", "200"} <= set(operation["responses"])
+    assert not {"404", "409"} & set(operation["responses"])

@@ -21,6 +21,20 @@ from app.forms import retention as form_retention
 from app.forms.definition.changes import SectionChange
 from app.forms.definition.document import DefinitionDocument as FormDocument
 from app.forms.stored import StoredVersion, VersionEntry
+from app.purchase_invitation import MAX_ID
+
+
+class IssuePurchaseInvitation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account_id: int = Field(strict=True, gt=0, le=MAX_ID, description="Conta do Alltius.")
+    order_id: int = Field(strict=True, gt=0, le=MAX_ID, description="Pedido pago do Alltius.")
+
+
+class PurchaseInvitationLink(BaseModel):
+    url: str = Field(description="Link assinado e limitado à ficha deste pedido.")
+    expires_at: AwareDatetime = Field(description="Instante em que o convite vence.")
+
 
 # --- a lista e o detalhe ------------------------------------------------------------------------
 

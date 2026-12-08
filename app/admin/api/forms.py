@@ -15,10 +15,12 @@ from __future__ import annotations
 import json
 import logging
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import Depends, Path, Query, Request
 from fastapi.responses import JSONResponse
 
+from app import purchase_invitation
 from app.admin.actions import versions as version_actions
 from app.admin.api.common import PageParams, now, page_params, paginate
 from app.admin.api.errors import ApiError, ErrorItem
@@ -33,12 +35,15 @@ from app.admin.api.schemas.forms import (
     FormRetention,
     FormSummary,
     FormVersion,
+    IssuePurchaseInvitation,
+    PurchaseInvitationLink,
     SaveFormRetentionRequest,
 )
 from app.admin.api.security import CurrentKey
 from app.admin.queries import forms as form_queries
+from app.api_roles import PURCHASE_INVITATION
 from app.deps import Deps, get_deps
-from app.forms import UnknownForm, drafts
+from app.forms import InactiveForm, UnknownForm, drafts
 from app.forms import retention as form_retention
 from app.forms import stored as stored_forms
 from app.forms.definition import DefinitionError, Problem
@@ -133,6 +138,53 @@ def list_forms(request: Request, page: Annotated[PageParams, Depends(page_params
 )
 def get_form(slug: FORM, request: Request) -> FormDetail:
     return FormDetail.of(form_detail(get_deps(), slug, request))
+
+
+@router.operation(
+    "POST",
+    "/forms/{slug}/purchase-invitation",
+    operation_id="issue_purchase_invitation",
+    role=PURCHASE_INVITATION,
+    summary="Emitir convite de ficha para uma compra",
+    description=(
+        "Emite o link da ficha de Reforma sem Surto vinculada ao identificador do pedido no "
+        "Alltius. Quem chama confirma que o pedido está pago antes de emitir. A chave "
+        "`convite_compra` tem acesso apenas a esta operação por HTTP e à conta 3. Chaves "
+        "`total` também podem emitir via MCP. Um convite reemitido abre o formulário vazio. "
+        "Repetir o envio com as respostas e o consentimento originais recupera o mesmo resultado. "
+        "Uma alteração recebe 409 com o aviso de que a ficha foi recebida. A leitura das respostas "
+        "e a autorização do PDF seguem os respectivos controles de acesso."
+    ),
+    returns="Um link restrito à ficha e o horário de validade.",
+    response_model=PurchaseInvitationLink,
+)
+def issue_purchase_invitation(
+    slug: FORM,
+    body: IssuePurchaseInvitation,
+    request: Request,
+    key: CurrentKey,
+) -> JSONResponse:
+    if slug != purchase_invitation.PILOT_FORM_SLUG:
+        raise ApiError("not_found", NOT_FOUND)
+    if key.role == PURCHASE_INVITATION and body.account_id != purchase_invitation.PILOT_ACCOUNT_ID:
+        raise ApiError("forbidden_role", "Esta chave emite convites para a conta 3 do Alltius.")
+    deps = get_deps()
+    try:
+        deps.forms.current(slug)
+    except (InactiveForm, UnknownForm):
+        raise ApiError("not_found", NOT_FOUND) from None
+    expires_at = (now(request) + deps.link_ttl).replace(microsecond=0)
+    reference = purchase_invitation.OrderReference(body.account_id, body.order_id)
+    token = purchase_invitation.issue(deps.signer, slug, reference, expires_at)
+    query = urlencode({"invite": token})
+    link = PurchaseInvitationLink(
+        url=f"{deps.settings.public_base_url.rstrip('/')}/p/{slug}?{query}",
+        expires_at=expires_at,
+    )
+    return JSONResponse(
+        link.model_dump(mode="json"),
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
 
 
 # --- criar e importar ---------------------------------------------------------------------------

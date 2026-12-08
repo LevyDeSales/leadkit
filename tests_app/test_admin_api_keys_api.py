@@ -129,11 +129,15 @@ def test_me_says_who_is_calling_without_the_secret(
     assert response.headers["Cache-Control"] == "no-store"
 
 
-def test_me_works_for_every_role(api: TestClient, deps: Deps, clock: FakeClock) -> None:
+def test_me_requires_the_read_role(api: TestClient, deps: Deps, clock: FakeClock) -> None:
     for role in API_KEY_ROLES:
         created = new_key(deps, clock, role)
 
-        assert api.get(ME, headers=headers_of(created)).json()["role"] == role
+        response = api.get(ME, headers=headers_of(created))
+        if role == "convite_compra":
+            assert response.status_code == 403
+        else:
+            assert response.json()["role"] == role
 
 
 # --- list_api_keys ------------------------------------------------------------------------------
@@ -355,8 +359,12 @@ def test_creating_without_the_confirmation_creates_nothing(
         ({"name": "---"}, "name", keys.NAME_INVALID),
         ({"name": "x" * 61}, "name", keys.NAME_INVALID),
         ({"name": ""}, "name", keys.NAME_INVALID),
-        ({"role": "admin"}, "role", "Use um destes valores: 'leitura' ou 'total'."),
-        ({"role": ""}, "role", "Use um destes valores: 'leitura' ou 'total'."),
+        (
+            {"role": "admin"},
+            "role",
+            "Use um destes valores: 'leitura', 'total' ou 'convite_compra'.",
+        ),
+        ({"role": ""}, "role", "Use um destes valores: 'leitura', 'total' ou 'convite_compra'."),
         ({"expires_at": "2020-01-01T00:00:00Z"}, "expires_at", keys.EXPIRES_IN_THE_PAST),
         (
             {"expires_at": "2099-01-01T00:00:00"},

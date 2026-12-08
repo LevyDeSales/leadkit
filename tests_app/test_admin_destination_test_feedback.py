@@ -10,7 +10,7 @@ from test_admin_destinations import DEFAULT, admin_client, post
 from test_deployment_contract import evidence
 
 from app import destinations
-from app.deployment_contract import attest_rollout, begin_rollout
+from app.deployment_contract import BINARY_CONTRACT, attest_rollout, begin_rollout
 
 
 class SelectedFragment(HTMLParser):
@@ -45,7 +45,7 @@ def verified_contract(deps):
     epoch = uuid4()
     with deps.sessions.begin() as session:
         begin_rollout(session, epoch=epoch)
-        attest_rollout(session, epoch=epoch, evidence=evidence(contract=3))
+        attest_rollout(session, epoch=epoch, evidence=evidence(contract=BINARY_CONTRACT))
     try:
         yield
     finally:

@@ -19,7 +19,7 @@
 <script src="{{ static_url('js/public.js') }}" defer></script>
 {%- endblock %}
 </head>
-<body{% block body_attrs %}{% endblock %}>
+<body{% if clear_draft|default(none) %} data-clear-draft="{{ clear_draft }}"{% endif %}{% block body_attrs %}{% endblock %}>
 {% include "public/_icons.html" %}
 <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
 <header class="site-header">

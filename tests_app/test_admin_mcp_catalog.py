@@ -123,6 +123,12 @@ def test_a_leitura_key_registers_only_the_leitura_tools() -> None:
     assert {"publish_form_draft", "upload_asset", "download_job_pdf"}.isdisjoint(found)
 
 
+def test_purchase_invitation_is_an_http_service_role_with_no_mcp_tools() -> None:
+    assert selected("convite_compra") == {}
+    assert "issue_purchase_invitation" in selected("total")
+    assert "issue_purchase_invitation" not in selected("leitura")
+
+
 def test_a_total_key_registers_all_but_the_lead_pdf_while_the_option_is_off() -> None:
     found = selected("total")
 

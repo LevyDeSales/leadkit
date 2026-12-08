@@ -93,8 +93,8 @@ def list_api_keys(
     status_code=201,
     summary="Criar uma chave de API",
     description=(
-        "Cria uma chave com nome e papel (`leitura` só consulta; `total` faz tudo o que o admin "
-        "logado faz) e, se quiser, uma validade. A chave inteira (`key`) aparece **só nesta "
+        "Cria uma chave com nome, papel e validade opcional. O papel `convite_compra` só emite "
+        "convites RSS para a conta 3. A chave inteira (`key`) aparece **só nesta "
         "resposta**: guarde-a, porque não há como recuperá-la; se a resposta se perder, revogue "
         "a chave e crie outra. A criação fica na auditoria em nome da chave que chamou. "
         "Uma chave `total` cria outras chaves `total`; por isso a operação é marcada e exige "

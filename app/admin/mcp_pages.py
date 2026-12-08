@@ -186,14 +186,18 @@ def key_options(infos: Sequence[keys.KeyInfo], now: datetime, selected: str) -> 
             selected=info.key_id == selected,
         )
         for info in infos
-        if info.state(now) == "active"
+        if info.state(now) == "active" and keys.allows(info.role, "leitura")
     ]
 
 
 def setup_of(params: Mapping[str, str], infos: Sequence[keys.KeyInfo], now: datetime) -> Setup:
     """A escolha a partir dos campos da tela. Tolerante: o que não vale volta ao padrão (uma chave que
     não existe mais, um cliente desconhecido), e o dado da lead só fica ligado com uma chave `total`."""
-    active = {info.key_id: info for info in infos if info.state(now) == "active"}
+    active = {
+        info.key_id: info
+        for info in infos
+        if info.state(now) == "active" and keys.allows(info.role, "leitura")
+    }
     key_id = params.get("key", "").strip()
     if key_id not in active:
         key_id = ""

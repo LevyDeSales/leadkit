@@ -68,6 +68,7 @@ from app.models import (
     Submission,
     utcnow,
 )
+from app.purchase_state import notify_job, notify_order
 
 logger = logging.getLogger(__name__)
 
@@ -260,9 +261,31 @@ def _delete_files(
 def _mark_purged(session: Session, artifact_ids: list[uuid.UUID], now: datetime) -> None:
     """O arquivo saiu do storage: o admin deixa de oferecê-lo e a retenção não conta de novo."""
     if artifact_ids:
-        session.execute(
-            sa.update(Artifact).where(Artifact.id.in_(artifact_ids)).values(purged_at=now)
+        pedidos = session.scalars(
+            sa.update(Artifact)
+            .where(Artifact.id.in_(artifact_ids))
+            .values(purged_at=now)
+            .returning(Artifact.job_id)
         )
+        for job_id in set(pedidos):
+            notify_job(session, job_id)
+
+
+def _delete_submission(session: Session, submission_id: uuid.UUID) -> uuid.UUID | None:
+    removed = session.execute(
+        sa.delete(Submission)
+        .where(Submission.id == submission_id)
+        .returning(
+            Submission.lead_id,
+            Submission.form_slug,
+            Submission.purchase_account_id,
+            Submission.purchase_order_id,
+        )
+    ).one_or_none()
+    if removed is None:
+        return None
+    notify_order(session, removed.form_slug, removed.purchase_account_id, removed.purchase_order_id)
+    return removed.lead_id
 
 
 def _delete_request(session: Session, job_id: uuid.UUID, submission_id: uuid.UUID) -> int:
@@ -273,9 +296,7 @@ def _delete_request(session: Session, job_id: uuid.UUID, submission_id: uuid.UUI
     session.execute(sa.delete(Artifact).where(Artifact.job_id == job_id))
     session.execute(sa.delete(Plan).where(Plan.job_id == job_id))
     session.execute(sa.delete(Job).where(Job.id == job_id))
-    lead_id = session.scalar(
-        sa.delete(Submission).where(Submission.id == submission_id).returning(Submission.lead_id)
-    )
+    lead_id = _delete_submission(session, submission_id)
     # A auditoria do pedido fica (quem fez o quê, quando); o motivo de um reprocessamento é texto
     # livre de quem operou e pode citar o lead, então sai com o pedido.
     session.execute(
@@ -312,7 +333,7 @@ def _purge_captures(deps: Deps, now: datetime, report: RetentionReport) -> None:
                 .with_for_update()
             ).all()
             for submission_id, lead_id in batch:
-                session.execute(sa.delete(Submission).where(Submission.id == submission_id))
+                _delete_submission(session, submission_id)
                 report.captures_deleted += 1
                 alone = ~sa.exists().where(Submission.lead_id == Lead.id)
                 try:

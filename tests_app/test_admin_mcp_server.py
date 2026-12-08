@@ -94,7 +94,7 @@ def test_the_server_lists_one_tool_per_operation_the_key_allows(world: World) ->
         "export_submissions",
         "export_submission",
     }
-    assert len(listed.tools) == 88
+    assert len(listed.tools) == 89
     for tool in listed.tools:
         spec = world.tools[tool.name]
         assert tool.description == spec.description and tool.title == spec.summary
