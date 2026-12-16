@@ -70,6 +70,9 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install browser DOM test dependency
+        run: npm ci --prefix tests_app/js --ignore-scripts --no-audit --no-fund
+
       # A versão do uv é a mesma do Dockerfile. Como atualizar: CONTRIBUTING.md, "Dependências".
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.3.0
