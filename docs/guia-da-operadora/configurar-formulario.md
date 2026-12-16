@@ -8,7 +8,7 @@ As instruções abaixo explicam como operar o editor. O conteúdo das perguntas,
 
 **Onde entrar:** “Formulários” → seu formulário → “Editar o rascunho”.
 
-1. No índice “Perguntas”, em “Página pública”, ajuste “Título”, “Introdução” e “Tempo para responder, em minutos” (de 1 a 60). A introdução é texto puro: as quebras de linha e linhas em branco aparecem na prévia e na página pública, sem interpretar HTML. O [logo de abertura](imagens-e-pdf.md#logo-na-abertura-do-formulário) é opcional e tem imagem e texto alternativo próprios. Os avisos opcionais têm título, texto e link; são texto puro, sem formatação de código.
+1. No índice “Perguntas”, em “Página pública”, ajuste “Título”, “Introdução” e “Tempo para responder, em minutos” (de 1 a 60). A introdução é texto puro: as quebras de linha e linhas em branco aparecem na prévia e na página pública, sem interpretar HTML. O [logo de abertura](imagens-e-pdf.md#logo-na-abertura-do-formulário) é opcional e tem imagem e texto alternativo próprios. Os avisos opcionais têm título, texto e link; são texto puro, sem formatação de código. Em “Apresentação”, escolha “Padrão” ou “Conversacional”. No modo conversacional, a abertura mostra “Iniciar”; depois aparece uma pergunta por tela, sem a introdução acima, e a confirmação escolhida aparece após o envio. As etapas continuam agrupando perguntas para edição, mas cada pergunta vira uma tela pública.
 2. Em “Etapas e perguntas”, use “Adicionar etapa” para criar uma tela e “Adicionar pergunta” dentro dela.
 3. Abra a pergunta e preencha “Rótulo”, que é o texto que a participante lê. Escolha “Tipo”, “Ajuda”, “Obrigatória” e os limites apresentados para esse tipo.
 4. Confira “Nome da resposta”. Ele identifica a resposta nas integrações e nas instruções de geração. Evite mudá-lo após publicar sem revisar as dependências com a administradora técnica.
@@ -16,7 +16,7 @@ As instruções abaixo explicam como operar o editor. O conteúdo das perguntas,
 6. Use “Subir” e “Descer” para ordenar e confira o alcance de “Remover a pergunta” e “Remover a etapa”. Remover uma etapa retira também suas perguntas do rascunho.
 7. Clique em “Salvar o rascunho”.
 
-**Resultado:** perguntas prontas para conferir em “Ver a página no celular”. Dados de contato merecem cuidado: a opção “Dado de contato: fica fora do rascunho no aparelho” trata a cópia local no dispositivo, não uma autorização de envio a terceiros. E-mail e telefone já ficam fora dessa cópia local.
+**Resultado:** perguntas prontas para conferir em “Ver a página no celular”. O modo conversacional mantém os nomes das respostas, as condições, o consentimento e o envio configurado. Se uma pergunta condicional não se aplicar, sua tela é pulada; o consentimento aparece na primeira ou na última pergunta visível, conforme a posição configurada. Dados de contato merecem cuidado: a opção “Dado de contato: fica fora do rascunho no aparelho” trata a cópia local no dispositivo, não uma autorização de envio a terceiros. E-mail e telefone já ficam fora dessa cópia local.
 
 **Se houver erro:** corrija o campo indicado. Alterações de nome, valor ou ordem podem afetar condições, pontuação, modelo do plano e integrações; confira essas áreas antes de publicar.
 

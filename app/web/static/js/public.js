@@ -32,6 +32,9 @@
   if (conversational) {
     // Reorganiza apenas a apresentação. Os mesmos campos e nomes seguem no envio original.
     const originals = [...form.querySelectorAll("[data-step]")];
+    const requestedStep = Number(form.dataset.startStep) || 0;
+    form.dataset.startStep = String(originals.slice(0, requestedStep).reduce((count, step) => count + step.querySelectorAll("[data-question]").length, 0));
+    const firstQuestions = new Set(originals.map((step) => step.querySelector("[data-question]")));
     const allQuestions = originals.flatMap((step) => [...step.querySelectorAll("[data-questions] > [data-question]")]);
     const consent = form.querySelector(".consent");
     const consentAtFirst = form.dataset.consentPosition === "first_step";
@@ -41,6 +44,9 @@
       const section = document.createElement("section");
       section.className = "step conversational-step";
       section.dataset.step = "";
+      const sourceStep = question.closest("[data-step]");
+      const help = sourceStep?.querySelector(".step__head p");
+      const firstInStep = firstQuestions.has(question);
       const heading = question.querySelector("legend, label");
       const title = document.createElement("h2");
       title.id = `etapa-conversacional-${index + 1}`;
@@ -52,6 +58,7 @@
       const content = document.createElement("div");
       content.className = "form-stack";
       content.dataset.questions = "";
+      if (help && firstInStep) content.append(help.cloneNode(true));
       content.append(question);
       if (consent && ((index === 0 && consentAtFirst) || (index === allQuestions.length - 1 && !consentAtFirst))) content.append(consent);
       const actions = document.createElement("div");
@@ -216,6 +223,12 @@
     bar.querySelector("[data-progress-time]").textContent = minutes ? `Faltam cerca de ${left} min` : "";
     bar.querySelector("[data-progress-bar]").style.width = `${((position + 1) / total) * 100}%`;
     const step = steps[current];
+    if (conversational) {
+      const consent = form.querySelector(".consent");
+      const consentStep = form.dataset.consentPosition === "first_step" ? open[0] : open[total - 1];
+      const consentPlace = steps[consentStep]?.querySelector("[data-questions]");
+      if (consent && consentPlace && consent.parentElement !== consentPlace) consentPlace.append(consent);
+    }
     const last = current === open[total - 1];
     const next = step.querySelector("[data-next]");
     if (next) next.hidden = last;
@@ -323,7 +336,7 @@
   applyConditions(false);
   const flagged = form.querySelector("[aria-invalid='true']");
   show(flagged ? steps.indexOf(flagged.closest("[data-step]")) : Number(form.dataset.startStep) || 0, false);
-  if (conversational && (flagged || document.getElementById("resumo-erros") || Number(form.dataset.startStep) > 0)) {
+  if (conversational && (flagged || document.querySelector(".layout-split__main [role=alert]") || Number(form.dataset.startStep) > 0)) {
     document.body.classList.add("conversational-started");
   }
   document.getElementById("resumo-erros")?.addEventListener("click", (event) => {
