@@ -154,6 +154,7 @@ def compile_definition(
                 consent=definition.consent,
                 identity=definition.identity,
             ),
+            presentation=definition.presentation,
             opening_logo=OpeningLogo(**definition.opening_logo.model_dump())
             if definition.opening_logo
             else None,

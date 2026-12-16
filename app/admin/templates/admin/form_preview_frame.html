@@ -5,6 +5,7 @@
     em vez do <form> (nada é enviado) e com `data-preview` (o public.js não guarda nada no aparelho
     e deixa andar pelas etapas sem conferir as respostas). `data-start-step` é a etapa em que abre. -#}
 {% block title %}Prévia: {{ spec.title }}{% endblock %}
+{% block body_attrs %}{% if screen.presentation == "conversational" %} class="form-conversational"{% endif %}{% endblock %}
 {% block header_class %}container--wide{% endblock %}
 {% block main %}
 <main id="conteudo" class="layout-split">
@@ -15,7 +16,7 @@
       <div class="alert alert--info stack-gap" role="note">
         {{ ui.icon("info", "icon--lg") }}<div><strong class="alert__title">Prévia do rascunho</strong><p>Marque as respostas para ver as perguntas e as opções que mudam. Nada do que você marcar aqui é enviado ou fica guardado.</p></div>
       </div>
-      <div class="stepform" data-steps data-preview data-start-step="{{ frame.number - 1 }}" data-minutes="{{ screen.minutes }}">
+      <div class="stepform" data-steps{% if screen.presentation == "conversational" %} data-conversational data-consent-position="{{ screen.consent.position }}"{% endif %} data-preview data-start-step="{{ frame.number - 1 }}" data-minutes="{{ screen.minutes }}">
         {% include "public/_steps.html" %}
         <p class="hint mt">Na página de verdade, o último botão envia as respostas e abre a espera do plano.</p>
       </div>

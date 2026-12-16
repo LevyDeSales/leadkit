@@ -10,6 +10,7 @@
     {% endif %}
     <h1 id="titulo">{{ spec.title }}</h1>
     <p class="lead">{{ screen.intro }}</p>
+    {% if screen.presentation == "conversational" %}<button type="button" class="btn btn--primary btn--lg conversational-start" data-conversational-start hidden>Iniciar</button>{% endif %}
     <ul class="facts">
       <li>{{ ui.icon("clock") }}<span>Cerca de {{ screen.minutes }} minutos, no celular ou no computador</span></li>
       <li data-draft-fact hidden>{{ ui.icon("history") }}<span>Você pode pausar e continuar depois, neste aparelho</span></li>

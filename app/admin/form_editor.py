@@ -499,6 +499,7 @@ class FormEdit:
     release_mode: str = "automatic"
     title: str = ""
     intro: str = ""
+    presentation: str = "standard"
     opening_logo_src: str = ""
     opening_logo_alt: str = ""
     minutes: str = ""
@@ -537,6 +538,7 @@ class FormEdit:
             generation=_text(document.get("generation", "pdf")),
             title=_text(document.get("title")),
             intro=_text(document.get("intro")),
+            presentation=_text(document.get("presentation") or "standard"),
             opening_logo_src=_text((document.get("opening_logo") or {}).get("src")),
             opening_logo_alt=_text((document.get("opening_logo") or {}).get("alt")),
             minutes=_text(document.get("minutes")),
@@ -612,6 +614,7 @@ class FormEdit:
             generation=first("generation") or "pdf",
             title=first("title"),
             intro=first("intro"),
+            presentation=first("presentation") or "standard",
             opening_logo_src=first("opening_logo.src"),
             opening_logo_alt=first("opening_logo.alt") if first("opening_logo.src").strip() else "",
             minutes=first("minutes"),
@@ -700,6 +703,8 @@ class FormEdit:
             "title": self.title.strip(),
             "intro": _lines(self.intro).strip(),
         }
+        if self.presentation == "conversational":
+            found["presentation"] = self.presentation
         if self.opening_logo_src.strip() or self.opening_logo_alt.strip():
             found["opening_logo"] = {
                 "src": self.opening_logo_src.strip(),

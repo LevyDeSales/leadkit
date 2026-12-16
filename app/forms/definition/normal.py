@@ -47,6 +47,7 @@ PARTS: dict[str, TypeAdapter[Any]] = {
     "title": TypeAdapter(Label),
     "intro": TypeAdapter(Text),
     "opening_logo": TypeAdapter(OpeningLogoDoc),
+    "presentation": TypeAdapter(str),
     "minutes": TypeAdapter(int),
     "steps": TypeAdapter(list[StepDoc]),
     "identity": TypeAdapter(IdentityDoc),
@@ -67,6 +68,8 @@ OPTIONAL_PARTS = ("scoring", "phases", "notices", "data", "completion", "opening
 def part(key: str, value: Any) -> Any:
     """A parte `key` da definição na forma normal; None se ela não é uma das partes
     (`PARTS`) ou o formato atual não a lê."""
+    if key == "presentation" and value == "standard":
+        return None
     adapter = PARTS.get(key)
     if adapter is None:
         return None

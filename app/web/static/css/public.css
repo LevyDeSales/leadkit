@@ -221,3 +221,21 @@ textarea.input{min-height:112px;resize:vertical}
 .consent--compact { padding: 0; border: 0; background: transparent; }
 .actions:has(.submit-notice) { flex-wrap: wrap; }
 .submit-notice { flex-basis: 100%; font-size: .9rem; line-height: 1.5; white-space: pre-line; }
+
+/* Apresentação conversacional: a abertura e as perguntas ocupam telas distintas. */
+.form-conversational .layout-split{display:block;min-height:calc(100vh - 65px)}
+.form-conversational .hero{min-height:calc(100vh - 65px);display:flex;align-items:center;justify-content:center}
+.form-conversational .hero__inner{position:static!important;max-width:48rem!important;padding:56px 24px!important;text-align:center}
+.form-conversational .hero .lead{max-width:60ch;margin-inline:auto}
+.form-conversational .hero .facts{justify-content:center}
+.form-conversational .conversational-start{margin-top:28px}
+.form-conversational .layout-split__main{max-width:56rem;margin:auto;padding:40px 20px 64px}
+.form-conversational .layout-split__main>.container{max-width:none;margin:auto}
+.form-conversational .conversational-step{min-height:min(650px,calc(100vh - 170px));display:flex;flex-direction:column;justify-content:center;padding:clamp(24px,5vw,56px)}
+.form-conversational .conversational-step[hidden]{display:none}
+.form-conversational .conversational-step .step__head h2{font-size:clamp(1.4rem,3vw,2.3rem)}
+.form-conversational .conversational-step .actions{margin-top:28px}
+@media(max-width:640px){.form-conversational .conversational-step{min-height:calc(100dvh - 180px)}}
+
+.form-conversational.conversational-ready:not(.conversational-started) .layout-split__main{display:none}
+.form-conversational.conversational-started .hero{display:none}

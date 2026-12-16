@@ -42,6 +42,7 @@ A versão publicada fica no banco num JSONB (`app.forms.stored`), e por isso:
 - `title`, `intro` e `minutes`: o título (vai também ao PDF), o texto de entrada da página e o
   tempo estimado de resposta, de 1 a 60 minutos. A introdução é texto puro escapado, com quebras
   de linha preservadas na abertura.
+- `presentation`, opcional: `standard` (padrão) ou `conversational`. O segundo mostra abertura com Iniciar e uma pergunta por tela quando há JavaScript; sem JavaScript, todas as perguntas continuam enviáveis.
 - `opening_logo`, opcional: `src` literal no formato `asset:nome` e `alt` (1 a 300 caracteres),
   acima do título, com proporção responsiva. Ausente ou nulo mantém a abertura sem logo. Funciona
   em PDF e captura sem PDF; a publicação fixa o conteúdo no mesmo conjunto de imagens da versão.
