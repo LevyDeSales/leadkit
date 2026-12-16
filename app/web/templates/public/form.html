@@ -4,6 +4,7 @@
     (static/js/public.js): uma etapa por vez, progresso, rascunho no aparelho e perguntas
     condicionais. As etapas estão em _steps.html, que a prévia do admin também usa. -#}
 {% block title %}{{ spec.title }}{% endblock %}
+{% block body_attrs %}{% if screen.presentation == "conversational" %} class="form-conversational"{% endif %}{% endblock %}
 {% block header_class %}container--wide{% endblock %}
 {% block main %}
 <main id="conteudo" class="layout-split">
@@ -30,7 +31,7 @@
       </div>
       {%- endif %}
 
-      <form class="stepform" method="post" action="/p/{{ spec.slug }}" data-steps data-minutes="{{ screen.minutes }}" data-draft-key="{{ draft_key|default('rascunho:' ~ spec.slug ~ ':' ~ spec.version) }}">
+      <form class="stepform" method="post" action="/p/{{ spec.slug }}" data-steps{% if screen.presentation == "conversational" %} data-conversational data-consent-position="{{ screen.consent.position }}"{% endif %} data-minutes="{{ screen.minutes }}" data-draft-key="{{ draft_key|default('rascunho:' ~ spec.slug ~ ':' ~ spec.version) }}">
         <input type="hidden" name="_idem" value="{{ idempotency_key }}">
         {% if purchase_invitation|default(false) %}<input type="hidden" name="_convite_compra" value="1">{% endif %}
         <input type="hidden" name="_consent_version" value="{{ spec.consent_text_version }}">

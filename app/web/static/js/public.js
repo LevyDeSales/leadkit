@@ -28,6 +28,60 @@
   if (sent && store) store.removeItem(sent);
 
   if (!form) return;
+  const conversational = form.hasAttribute("data-conversational");
+  if (conversational) {
+    // Reorganiza apenas a apresentação. Os mesmos campos e nomes seguem no envio original.
+    const originals = [...form.querySelectorAll("[data-step]")];
+    const allQuestions = originals.flatMap((step) => [...step.querySelectorAll("[data-questions] > [data-question]")]);
+    const consent = form.querySelector(".consent");
+    const consentAtFirst = form.dataset.consentPosition === "first_step";
+    const submitButton = form.querySelector("[data-submit]");
+    const submitNotice = form.querySelector("[data-submit-notice]");
+    const sections = allQuestions.map((question, index) => {
+      const section = document.createElement("section");
+      section.className = "step conversational-step";
+      section.dataset.step = "";
+      const heading = question.querySelector("legend, label");
+      const title = document.createElement("h2");
+      title.id = `etapa-conversacional-${index + 1}`;
+      title.textContent = (heading?.textContent || `Pergunta ${index + 1}`).trim();
+      section.setAttribute("aria-labelledby", title.id);
+      const head = document.createElement("div");
+      head.className = "step__head sr-only";
+      head.append(title);
+      const content = document.createElement("div");
+      content.className = "form-stack";
+      content.dataset.questions = "";
+      content.append(question);
+      if (consent && ((index === 0 && consentAtFirst) || (index === allQuestions.length - 1 && !consentAtFirst))) content.append(consent);
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      if (index) {
+        const backButton = document.createElement("button");
+        backButton.className = "btn btn--secondary";
+        backButton.type = "button";
+        backButton.dataset.back = "";
+        backButton.textContent = "Voltar";
+        actions.append(backButton);
+      }
+      if (index === allQuestions.length - 1) {
+        if (submitNotice) actions.append(submitNotice);
+        actions.append(submitButton);
+      } else {
+        const nextButton = document.createElement("button");
+        nextButton.className = "btn btn--primary btn--lg";
+        nextButton.type = "button";
+        nextButton.dataset.next = "";
+        nextButton.textContent = "Continuar";
+        actions.append(nextButton);
+      }
+      section.append(head, content, actions);
+      return section;
+    });
+    originals[0]?.before(...sections);
+    originals.forEach((step) => step.remove());
+    document.body.classList.add("conversational-ready");
+  }
   const steps = [...form.querySelectorAll("[data-step]")];
   const bar = form.querySelector("[data-progress]");
   const minutes = Number(form.dataset.minutes) || 0;
@@ -139,7 +193,7 @@
 
   // --- etapas e progresso -------------------------------------------------------------------------
   // Uma etapa em que nenhuma pergunta aparece é pulada: não conta no progresso nem tem botão.
-  const skipped = (step) => [...step.querySelectorAll("[data-questions] > *")].every((el) => el.hidden);
+  const skipped = (step) => [...step.querySelectorAll("[data-question]")].every((el) => el.hidden);
   const openSteps = () => {
     const open = steps.map((step, i) => i).filter((i) => !skipped(steps[i]));
     return open.length ? open : steps.map((step, i) => i);
@@ -218,6 +272,20 @@
     if (before !== undefined) show(before, true);
   }
 
+  if (conversational) {
+    const start = document.querySelector("[data-conversational-start]");
+    if (start) start.hidden = false;
+    start?.addEventListener("click", () => {
+      document.body.classList.add("conversational-started");
+      show(current, true);
+    });
+    form.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.target.matches("input:not([type=radio]):not([type=checkbox])")) {
+        event.preventDefault();
+        if (current !== openSteps().at(-1)) next();
+      }
+    });
+  }
   form.addEventListener("click", (event) => {
     if (event.target.closest("[data-next]")) next();
     if (event.target.closest("[data-back]")) back();
@@ -255,6 +323,9 @@
   applyConditions(false);
   const flagged = form.querySelector("[aria-invalid='true']");
   show(flagged ? steps.indexOf(flagged.closest("[data-step]")) : Number(form.dataset.startStep) || 0, false);
+  if (conversational && (flagged || document.getElementById("resumo-erros") || Number(form.dataset.startStep) > 0)) {
+    document.body.classList.add("conversational-started");
+  }
   document.getElementById("resumo-erros")?.addEventListener("click", (event) => {
     const link = event.target.closest("a[href^='#']");
     const target = link && document.getElementById(link.hash.slice(1));

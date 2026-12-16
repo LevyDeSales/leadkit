@@ -183,6 +183,7 @@ class Screen:
     consent: ConsentText
     notices: Notices = Notices()
     opening_logo: OpeningLogo | None = None
+    presentation: str = "standard"
 
 
 def answer_fields(model: type[BaseModel]) -> dict[str, FieldInfo]:

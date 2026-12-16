@@ -597,6 +597,7 @@ class FormDocument(_Strict):
     title: Label
     intro: Text
     opening_logo: OpeningLogoDoc | None = None
+    presentation: Literal["standard", "conversational"] = "standard"
     minutes: Annotated[int, Field(ge=1, le=60)]
     steps: list[StepDoc] = Field(min_length=1)
     identity: IdentityDoc

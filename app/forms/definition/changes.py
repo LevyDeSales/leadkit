@@ -46,6 +46,7 @@ NOT_FOR_LLM = frozenset(
         "title",
         "intro",
         "opening_logo",
+        "presentation",
         "minutes",
         "steps",
         "identity",
@@ -387,8 +388,8 @@ def _at(*path: str) -> Callable[[Mapping[str, Any]], Any]:
 def _page(document: Mapping[str, Any]) -> Any:
     return {
         key: document[key]
-        for key in ("title", "intro", "opening_logo", "minutes")
-        if key in document
+        for key in ("title", "intro", "opening_logo", "presentation", "minutes")
+        if key in document and not (key == "presentation" and document[key] == "standard")
     }
 
 
@@ -453,6 +454,7 @@ COVERED = frozenset(
         "title",
         "intro",
         "opening_logo",
+        "presentation",
         "minutes",
         "steps",
         "identity",

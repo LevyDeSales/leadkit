@@ -1873,6 +1873,15 @@
             "title": "Plan",
             "type": "null"
           },
+          "presentation": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "conversational"
+            ],
+            "title": "Presentation",
+            "type": "string"
+          },
           "preview": {
             "title": "Preview",
             "type": "null"
@@ -8938,6 +8947,15 @@
           },
           "plan": {
             "$ref": "#/components/schemas/PlanDoc"
+          },
+          "presentation": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "conversational"
+            ],
+            "title": "Presentation",
+            "type": "string"
           },
           "preview": {
             "title": "Preview",

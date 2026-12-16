@@ -67,6 +67,7 @@
           {%- else %}
           <p class="muted">Endereço público: <span class="mono">/p/{{ page.nav.slug }}</span>, fixo desde a primeira publicação.</p>
           {%- endif %}
+          <div class="field"><label for="presentation">Apresentação</label><select class="select" id="presentation" name="presentation"><option value="standard"{% if s.edit.presentation == "standard" %} selected{% endif %}>Padrão</option><option value="conversational"{% if s.edit.presentation == "conversational" %} selected{% endif %}>Uma pergunta por tela, com abertura</option></select></div>
           {{ f.field("intro", "Introdução", s.edit.intro, hint="Texto puro abaixo do título; as quebras de linha são preservadas.", area=True, rows=3) }}
           {% set logo_name = "opening_logo.src" %}
           {% set logo_id = s.field_id(logo_name) %}
