@@ -45,6 +45,7 @@
       section.className = "step conversational-step";
       section.dataset.step = "";
       const sourceStep = question.closest("[data-step]");
+      section.dataset.originalStep = String(originals.indexOf(sourceStep));
       const help = sourceStep?.querySelector(".step__head p");
       const firstInStep = firstQuestions.has(question);
       const heading = question.querySelector("legend, label");
@@ -58,7 +59,11 @@
       const content = document.createElement("div");
       content.className = "form-stack";
       content.dataset.questions = "";
-      if (help && firstInStep) content.append(help.cloneNode(true));
+      if (help && firstInStep) {
+        const stepHelp = help.cloneNode(true);
+        stepHelp.dataset.stepHelp = "";
+        content.append(stepHelp);
+      }
       content.append(question);
       if (consent && ((index === 0 && consentAtFirst) || (index === allQuestions.length - 1 && !consentAtFirst))) content.append(consent);
       const actions = document.createElement("div");
@@ -224,6 +229,15 @@
     bar.querySelector("[data-progress-bar]").style.width = `${((position + 1) / total) * 100}%`;
     const step = steps[current];
     if (conversational) {
+      // A ajuda editorial acompanha a primeira pergunta visível da etapa de origem.
+      const groups = new Set(steps.map((item) => item.dataset.originalStep));
+      for (const group of groups) {
+        const groupSteps = steps.filter((item) => item.dataset.originalStep === group);
+        const help = groupSteps.map((item) => item.querySelector("[data-step-help]")).find(Boolean);
+        const visible = groupSteps.find((item) => open.includes(steps.indexOf(item)));
+        const place = visible?.querySelector("[data-questions]");
+        if (help && place && help.parentElement !== place) place.prepend(help);
+      }
       const consent = form.querySelector(".consent");
       const consentStep = form.dataset.consentPosition === "first_step" ? open[0] : open[total - 1];
       const consentPlace = steps[consentStep]?.querySelector("[data-questions]");

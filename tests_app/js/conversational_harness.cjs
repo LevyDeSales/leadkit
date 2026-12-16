@@ -22,6 +22,7 @@ if (position === 'first_step') b.value='hide-first';
 else a.value='hide';
 form.dispatchEvent(new window.Event('input',{bubbles:true}));
 assert.equal(position === 'first_step' ? steps[0].hidden : steps[3].hidden,true);
+if (position === 'first_step') assert.equal(steps[1].querySelector('[data-step-help]').textContent, 'Ajuda 1');
 assert.equal(steps[position === 'first_step' ? 1 : 2].querySelector('.consent') !== null,true);
 assert.equal(steps[position === 'first_step' ? 3 : 2].querySelector('[data-submit]') !== null,true);
 assert.equal(steps[position === 'first_step' ? 3 : 2].querySelector('[data-submit-notice]') !== null,true);
